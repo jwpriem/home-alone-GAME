@@ -3,13 +3,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220141324';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220141324';
-import { createNav } from './nav.js?v=20261220141324';
-import { createBurglars } from './burglars.js?v=20261220141324';
-import { createKevin } from './kevin.js?v=20261220141324';
-import { setupTouch } from './touch.js?v=20261220141324';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220141324';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220143840';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220143840';
+import { createNav } from './nav.js?v=20261220143840';
+import { createBurglars } from './burglars.js?v=20261220143840';
+import { createKevin } from './kevin.js?v=20261220143840';
+import { setupTouch } from './touch.js?v=20261220143840';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220143840';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -240,7 +240,21 @@ $('trap-bar').innerHTML = TRAPS.map((t, i) => `
   <button type="button" class="slot" data-id="${t.id}" title="${t.name}">
     <span class="key">${i + 1}</span>${ICONS[t.id]}<span class="count"></span>
   </button>`).join('');
-$('trap-bar').addEventListener('click', e => {
+// Buttons in the HUD react the moment a finger touches them, so they also work
+// while another finger is on the joystick (a 'click' only comes with one finger).
+function tap(el, fn) {
+  el.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault();
+    el.dataset.tapped = '1';
+    fn(e);
+  });
+  el.addEventListener('click', e => {
+    if (el.dataset.tapped) { delete el.dataset.tapped; return; } // already handled on touch
+    fn(e);
+  });
+}
+tap($('trap-bar'), e => {
   const b = e.target.closest('.slot');
   if (b) select(b.dataset.id);
 });
@@ -563,12 +577,12 @@ function updatePolice(dt, t) {
 }
 
 $('start-btn').addEventListener('click', start);
-$('ready-btn').addEventListener('click', () => phase === 'prep' && arrive());
+tap($('ready-btn'), () => phase === 'prep' && arrive());
 $('again-btn').addEventListener('click', () => location.reload());
 $('restart-btn').addEventListener('click', () => location.reload());
 $('resume-btn').addEventListener('click', () => setPaused(false));
-$('pause-btn').addEventListener('click', () => setPaused(true));
-$('mute-btn').addEventListener('click', () => setMute(toggleMute()));
+tap($('pause-btn'), () => setPaused(true));
+tap($('mute-btn'), () => setMute(toggleMute()));
 $('sound-btn').addEventListener('click', () => setMute(toggleMute()));
 
 // Your own music: a song file from your computer, kept in this browser only.
@@ -595,9 +609,9 @@ $('song-clear').addEventListener('click', async () => {
   if (phase === 'prep') setMusic('calm'); else if (phase === 'night') setMusic('night');
 });
 loadOwnSong().then(showSong);
-$('keys-toggle').addEventListener('click', () => $('keys-panel').classList.toggle('closed'));
+tap($('keys-toggle'), () => $('keys-panel').classList.toggle('closed'));
 addEventListener('blur', () => (phase === 'prep' || phase === 'night') && setPaused(true));
-$('cam-btn').addEventListener('click', () => setCamMode(CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % 3]));
+tap($('cam-btn'), () => setCamMode(CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % 3]));
 
 // ---------- Labels that float above the house ----------
 const labelBox = $('labels');

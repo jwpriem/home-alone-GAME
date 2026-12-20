@@ -1,6 +1,6 @@
 // Grid navigation for the burglars on both floors: which cells are walkable,
 // A* paths (also up and down the staircase) and line of sight.
-import { S, onStairs, rampY, FLOOR_Y } from './house.js?v=20261220141324';
+import { S, onStairs, rampY, FLOOR_Y } from './house.js?v=20261220143840';
 
 const CELL = 0.5;
 const W = Math.ceil(20 * S / CELL) + 1, H = Math.ceil(14 * S / CELL) + 1; // the whole house

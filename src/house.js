@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LEVEL } from './level.js?v=20261220154417';
-import * as tex from './textures.js?v=20261220154417';
+import { LEVEL } from './level.js?v=20261220160039';
+import * as tex from './textures.js?v=20261220160039';
 
 export const WALL_H = 3.2;
 // The whole house is built at this scale: rooms, doors and furniture are 15%
@@ -71,6 +71,8 @@ export function wayTo(f, target) {
 export function stepTo(colliders, x, z, y, f, r) {
   const l = levelAt(x, z, f);
   if (Math.abs(l.y - y) > 0.45) return null;
+  // upstairs, the treehouse and the roof only have floor where a room (or a ramp) is: no walking on air
+  if ((l.floor === 1 || l.floor === 2) && !rampAt(x, z, f) && !roomAt(x, z, l.floor)) return null;
   for (const c of colliders) {
     if (c.floor === l.floor && !c.burglarOnly && x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) return null;
   }

@@ -1,7 +1,7 @@
 // Traps from the film: what they are, how they look, and where they may go.
 import * as THREE from 'three';
-import { LEVEL } from './level.js?v=20261220154417';
-import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261220154417';
+import { LEVEL } from './level.js?v=20261220160039';
+import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261220160039';
 // what to tell the player: a key on a keyboard, a button on a tablet
 const PRESS = () => (document.body.classList.contains('touch') ? 'Tik op Zet val' : 'Druk op E');
 
@@ -27,7 +27,7 @@ export const TRAPS = [
 ];
 if (LEVEL === 2) {
   for (const t of TRAPS) if (t.spots?.includes('front')) { t.spots = ['back', 'cellar']; t.tip = 'Alleen bij de kelderdeur of de achterdeur.'; }
-  TRAPS.push({ id: 'slide', name: 'IJsbaan', count: 2, tip: 'Alleen in de tuin. Ze glijden een eind door: leg hem voor de sneeuwkuil!', area: 'garden' });
+  TRAPS.push({ id: 'slide', name: 'IJsbaan', count: 2, tip: 'Alleen in de achtertuin. Leg hem op een blauwe plek vlak voor de sneeuwkuil: wie erop stapt, glijdt de kuil in.', area: 'garden' });
 }
 
 // Small inline SVG icons for the trap bar.
@@ -142,7 +142,10 @@ export function createTrapManager(scene, colliders) {
       if (spotTaken(near.s.id)) return { ok: false, x: near.s.x, z: near.s.z, why: `Bij ${near.s.name} staat al een val.` };
       return { ok: true, x: near.s.x, z: near.s.z, spot: near.s.id };
     }
-    const x = kx + Math.sin(facing) * 0.85, z = kz + Math.cos(facing) * 0.85;
+    let x = kx + Math.sin(facing) * 0.85, z = kz + Math.cos(facing) * 0.85;
+    // the slide snaps onto a blue spot when Kevin stands next to it
+    const tip = typeId === 'slide' && f === 0 && slideTips.find(q => !tipTaken(q) && Math.hypot(q.x - kx, q.z - kz) < 1.3);
+    if (tip) { x = tip.x; z = tip.z; }
     const room = roomAt(x, z, f);
     if (def.area && room?.id !== def.area) return { ok: false, x, z, why: def.tip };
     if (!room || onStairs(x, z, f) || nearCollider(x, z, 0.2, f)) return { ok: false, x, z, why: 'Hier past het niet.' };
@@ -194,6 +197,32 @@ export function createTrapManager(scene, colliders) {
   arrow.scale.setScalar(1.5);
   scene.add(arrow);
 
+  // The ice slide: blue spots just in front of the snow pit (a burglar slides about 5 m on,
+  // the way he was walking), each with chevrons on the snow that point at the pit.
+  const PIT = { x: 9.2 * S, z: -10.2 * S };
+  const slideTips = (LEVEL === 2 ? [[10.9, -7.7], [12.5, -10.2], [6.0, -10.4]] : []).map(([ux, uz]) => {
+    const x = ux * S, z = uz * S, blue = 0x7fd4ff;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.64, 32), new THREE.MeshBasicMaterial({ color: blue, transparent: true, opacity: 0.8, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.04, z);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 4, 24, 1, true), new THREE.MeshBasicMaterial({ color: blue, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+    beam.position.set(x, 2, z);
+    const ang = Math.atan2(PIT.x - x, PIT.z - z), dist = Math.hypot(PIT.x - x, PIT.z - z);
+    const chevrons = new THREE.Group();
+    for (let i = 1; i <= 3; i++) {
+      const c = new THREE.Mesh(new THREE.ShapeGeometry(arrowShape), new THREE.MeshBasicMaterial({ color: blue, transparent: true, opacity: 0.7, depthWrite: false }));
+      c.geometry.rotateX(-Math.PI / 2); c.geometry.rotateY(Math.PI);
+      const d = 0.75 + (dist - 2.2) * i / 3.4;
+      c.position.set(x + Math.sin(ang) * d, 0.035, z + Math.cos(ang) * d);
+      c.rotation.y = ang;
+      c.scale.setScalar(0.9);
+      chevrons.add(c);
+    }
+    scene.add(ring, beam, chevrons);
+    return { x, z, ring, beam, chevrons };
+  });
+  const tipTaken = tip => placed.some(p => p.type === 'slide' && Math.hypot(p.x - tip.x, p.z - tip.z) < 1.2);
+
   // Light beams above the spots where the selected trap may go.
   for (const r of spotRings) {
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 4, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xf2a93b, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
@@ -225,11 +254,25 @@ export function createTrapManager(scene, colliders) {
     }
     // Point the arrow at the nearest free spot when Kevin is not there yet.
     // (a spot on the other floor counts as far away: the arrow then points to the stairs)
-    const near = free.map(r => ({ r, d: r.spot.floor === kf ? Math.hypot(r.spot.x - kx, r.spot.z - kz) : 50 })).sort((a, b) => a.d - b.d)[0];
+    // the ice slide shows its blue spots and steers Kevin to the nearest free one
+    const slideOn = active && selected === 'slide';
+    const freeTips = slideOn ? slideTips.filter(q => !tipTaken(q)) : [];
+    for (const q of slideTips) {
+      const on = slideOn && kf === 0, free_ = freeTips.includes(q);
+      q.ring.visible = on; q.chevrons.visible = on && free_; q.beam.visible = on && free_;
+      q.ring.material.color.set(free_ ? 0x7fd4ff : 0x5cff8a);
+      q.ring.material.opacity = free_ ? 0.6 + 0.35 * Math.sin(t * 5) : 0.5;
+      q.beam.material.opacity = 0.12 + 0.08 * Math.sin(t * 5);
+      q.chevrons.children.forEach((c, i) => (c.material.opacity = 0.35 + 0.45 * Math.max(0, Math.sin(t * 5 - i * 1.2))));
+    }
+    const tipTargets = freeTips.map(q => ({ r: { spot: { x: q.x, z: q.z, floor: 0, name: 'een blauwe plek' } }, d: kf === 0 ? Math.hypot(q.x - kx, q.z - kz) : 50 }));
+    const near = (slideOn ? tipTargets : free.map(r => ({ r, d: r.spot.floor === kf ? Math.hypot(r.spot.x - kx, r.spot.z - kz) : 50 }))).sort((a, b) => a.d - b.d)[0];
     const otherFloor = !!near && near.r.spot.floor !== kf;
     arrow.visible = !!near && near.d > 1.4 && !onStairs(kx, kz, kf);
     if (arrow.visible) {
-      const way = otherFloor ? wayTo(kf, near.r.spot.floor) : near.r.spot;
+      // inside the house the slide's arrow first leads to the back door
+      const viaDoor = slideOn && !otherFloor && roomAt(kx, kz, 0)?.id !== 'garden';
+      const way = otherFloor ? wayTo(kf, near.r.spot.floor) : viaDoor ? { x: 16.6 * S, z: -1.2 } : near.r.spot;
       const tx = way.x, tz = way.z;
       const ang = Math.atan2(tx - kx, tz - kz);
       arrow.position.set(kx + Math.sin(ang) * 1.1, ky + 0.04 + Math.abs(Math.sin(t * 4)) * 0.03, kz + Math.cos(ang) * 1.1);
@@ -252,6 +295,13 @@ export function createTrapManager(scene, colliders) {
       if (otherFloor) return { text: `Loop naar ${names}: ga de trap ${floorY(near.r.spot.floor) > floorY(kf) ? 'op' : 'af'}. Volg de gele pijl.`, ok: false };
       if (near.d > 1.4) return { text: `Loop naar ${names}. Volg de gele pijl naar de lichtbundel.`, ok: false };
       return g.ok ? { text: `Je staat bij ${near.r.spot.name}. ${PRESS()} om de val te zetten!`, ok: true } : { text: g.why, ok: false };
+    }
+    if (slideOn) {
+      const inGarden = kf === 0 && roomAt(kx, kz, 0)?.id === 'garden';
+      if (!inGarden) return { text: `De ijsbaan moet in de achtertuin. ${kf === 0 ? 'Loop door de achterdeur naar buiten' : `Ga eerst de trap ${kf === 3 ? 'op' : 'af'}`} en volg de gele pijl naar de blauwe lichtbundels bij de sneeuwkuil.`, ok: false };
+      if (g.ok && near && near.d < 1.3) return { text: `Perfecte plek! Wie hier loopt, glijdt de kuil in (volg de blauwe pijlen). ${PRESS()} om de ijsbaan te leggen.`, ok: true };
+      if (g.ok) return { text: `Hier mag het ook, maar het best leg je hem op een blauwe plek vlak voor de kuil. ${PRESS()} om hem hier te leggen.`, ok: true };
+      if (near) return { text: 'Volg de gele pijl naar een blauwe plek vlak voor de sneeuwkuil.', ok: false };
     }
     if (g.ok) return { text: `De ring voor Kevin is groen: ${PRESS()[0].toLowerCase() + PRESS().slice(1)} om de val hier neer te leggen.`, ok: true };
     return { text: `De ring is rood: ${g.why.toLowerCase()} Loop naar een open stuk vloer.`, ok: false };

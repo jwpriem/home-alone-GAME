@@ -10,22 +10,22 @@
 <title>Kevin's huis – Level 1</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@500;700;800;900&display=swap">
-<link rel="stylesheet" href="./style.css?v=20261220160039">
+<link rel="stylesheet" href="./style.css?v=20261220161651">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/jsm/" } }
 </script>
 <!-- fetch every module at once instead of one import after another -->
 <link rel="modulepreload" href="./vendor/three.module.min.js">
-<link rel="modulepreload" href="./src/main.js?v=20261220160039">
-<link rel="modulepreload" href="./src/house.js?v=20261220160039">
-<link rel="modulepreload" href="./src/textures.js?v=20261220160039">
-<link rel="modulepreload" href="./src/kevin.js?v=20261220160039">
-<link rel="modulepreload" href="./src/burglars.js?v=20261220160039">
-<link rel="modulepreload" href="./src/nav.js?v=20261220160039">
-<link rel="modulepreload" href="./src/traps.js?v=20261220160039">
-<link rel="modulepreload" href="./src/audio.js?v=20261220160039">
-<link rel="modulepreload" href="./src/touch.js?v=20261220160039">
-<link rel="modulepreload" href="./src/level.js?v=20261220160039">
+<link rel="modulepreload" href="./src/main.js?v=20261220161651">
+<link rel="modulepreload" href="./src/house.js?v=20261220161651">
+<link rel="modulepreload" href="./src/textures.js?v=20261220161651">
+<link rel="modulepreload" href="./src/kevin.js?v=20261220161651">
+<link rel="modulepreload" href="./src/burglars.js?v=20261220161651">
+<link rel="modulepreload" href="./src/nav.js?v=20261220161651">
+<link rel="modulepreload" href="./src/traps.js?v=20261220161651">
+<link rel="modulepreload" href="./src/audio.js?v=20261220161651">
+<link rel="modulepreload" href="./src/touch.js?v=20261220161651">
+<link rel="modulepreload" href="./src/level.js?v=20261220161651">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/EffectComposer.js">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/RenderPass.js">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/UnrealBloomPass.js">
@@ -129,14 +129,16 @@
     <label class="field">Wachtwoord<input id="auth-pass" type="password" autocomplete="current-password" minlength="8" required></label>
     <p id="auth-error" class="auth-error" hidden></p>
     <button id="auth-submit" class="big-btn" type="submit">Inloggen</button>
-    <p><button id="auth-close" class="link-btn" type="button">Terug, ik speel als gast</button></p>
+    <p><button id="auth-close" class="link-btn" type="button">Annuleren</button></p>
   </form>
 </div>
 
 <div id="start" class="overlay">
   <div class="card wide">
-    <p class="account"><span id="account-text">Je speelt als gast.</span> <button id="account-btn" class="link-btn" type="button">Inloggen of registreren</button> · <button id="board-btn" class="link-btn" type="button">Ranglijst</button></p>
+    <div class="top-row">
     <nav class="levels"><a href="?level=1" data-level="1">Level 1 · Het huis</a><a href="?level=2" data-level="2">Level 2 · Kelder en tuin</a></nav>
+    <button id="board-btn" class="chip-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0zM5 5h2v2a2 2 0 0 1-2-2zM19 5h-2v2a2 2 0 0 0 2-2zM10.5 13h3v3h2v2h-7v-2h2z" fill="currentColor"/></svg>Ranglijst</button>
+    </div>
     <p class="kicker">Level 1</p>
     <h1>Kevin's huis</h1>
     <p class="lead">Je familie is zonder jou op vakantie. Vanavond om negen uur komen twee inbrekers langs. Tijd om het huis te verdedigen!</p>
@@ -154,7 +156,20 @@
         <b>Winnen</b><span>Hou 2 minuten vol tot de politie er is.</span>
       </li>
     </ol>
-    <button id="start-btn" class="big-btn" type="button">Speel</button>
+    <div class="play-area" id="play-area" data-who="loading">
+      <div class="guest-only">
+        <div class="auth-row">
+          <button id="login-btn" class="big-btn" type="button">Inloggen</button>
+          <button id="signup-btn" class="ghost-btn big-ghost" type="button">Registreren</button>
+        </div>
+        <p class="guest-note">Met een account onthoudt de game je level en kom je op de ranglijst.</p>
+        <button id="guest-btn" class="link-btn guest-btn" type="button">Speel zonder account</button>
+      </div>
+      <div class="user-only">
+        <button id="start-btn" class="big-btn" type="button">Speel</button>
+        <p class="account-line">Ingelogd als <b id="account-name"></b> · <button id="logout-btn" class="link-btn" type="button">Uitloggen</button></p>
+      </div>
+    </div>
     <p id="locked-msg" class="locked-msg" hidden>Level 2 gaat open als je level 1 hebt uitgespeeld. <a href="?level=1">Speel level 1</a></p>
     <p class="hint"><span class="mouse-only">Of druk op spatie. </span> Speel met geluid aan voor de beste sfeer. <button id="song-btn2" class="link-btn" type="button">Eigen muziek kiezen</button></p>
     <p class="credit">Gemaakt door Jaimes</p>
@@ -212,6 +227,6 @@
   </div>
 </div>
 
-<script type="module" src="./src/main.js?v=20261220160039"></script>
+<script type="module" src="./src/main.js?v=20261220161651"></script>
 </body>
 </html>

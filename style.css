@@ -247,3 +247,24 @@ body.dark #scene { filter: saturate(0.7); }
 .board-scoring { font-size: 12.5px; opacity: 0.7; text-align: left; }
 #board { z-index: 20; }
 #end-board .board-list { max-height: 210px; overflow: auto; }
+
+/* start screen: levels + leaderboard on one row, account buttons at the bottom */
+.top-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.top-row .levels { margin: 0; }
+.chip-btn { display: inline-flex; align-items: center; gap: 6px; font: 800 14px Nunito, sans-serif; color: var(--amber); background: rgba(242, 169, 59, 0.12); border: 1px solid rgba(242, 169, 59, 0.35); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.chip-btn:hover { background: rgba(242, 169, 59, 0.22); }
+.chip-btn svg { width: 18px; height: 18px; }
+.play-area { min-height: 64px; }
+.play-area .guest-only, .play-area .user-only { display: none; }
+.play-area[data-who="guest"] .guest-only, .play-area[data-who="user"] .user-only { display: block; }
+.auth-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.auth-row .big-btn { padding: 13px 40px; }
+.big-ghost { font-size: 20px; font-weight: 900; padding: 11px 32px; border-width: 2px; }
+.guest-note { margin: 12px 0 4px; font: 600 14px Nunito, sans-serif; opacity: 0.75; }
+.guest-btn { font: 800 14px Nunito, sans-serif; color: rgba(246, 239, 226, 0.85); }
+.guest-btn::after { content: ' →'; }
+.account-line { margin: 12px 0 0; font: 600 14px Nunito, sans-serif; opacity: 0.85; }
+.account-line b { color: var(--amber); }
+@media (max-width: 520px) {
+  .auth-row > * { flex: 1 1 120px; padding-left: 12px; padding-right: 12px; }
+}

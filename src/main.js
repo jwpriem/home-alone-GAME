@@ -3,15 +3,15 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVEL } from './level.js?v=20261220160039';
-import * as account from './account.js?v=20261220160039';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220160039';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220160039';
-import { createNav } from './nav.js?v=20261220160039';
-import { createBurglars } from './burglars.js?v=20261220160039';
-import { createKevin } from './kevin.js?v=20261220160039';
-import { setupTouch } from './touch.js?v=20261220160039';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220160039';
+import { LEVEL } from './level.js?v=20261220161651';
+import * as account from './account.js?v=20261220161651';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220161651';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220161651';
+import { createNav } from './nav.js?v=20261220161651';
+import { createBurglars } from './burglars.js?v=20261220161651';
+import { createKevin } from './kevin.js?v=20261220161651';
+import { setupTouch } from './touch.js?v=20261220161651';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220161651';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -799,8 +799,8 @@ $('board-close').addEventListener('click', () => { $('board').hidden = true; });
 // Accounts: who is logged in, and which levels are open.
 function refreshAccount() {
   const st = account.state;
-  $('account-text').textContent = st.user ? `Ingelogd als ${st.user.name || st.user.email}.` : 'Je speelt als gast.';
-  $('account-btn').textContent = st.user ? 'Uitloggen' : 'Inloggen of registreren';
+  $('play-area').dataset.who = !st.ready ? 'loading' : st.user ? 'user' : 'guest';
+  $('account-name').textContent = st.user ? st.user.name || st.user.email : '';
   for (const a of document.querySelectorAll('#start .levels a')) {
     const locked = Number(a.dataset.level) > st.maxLevel;
     a.classList.toggle('locked', locked);
@@ -809,6 +809,7 @@ function refreshAccount() {
   }
   const blocked = LEVEL > st.maxLevel;
   $('start-btn').hidden = blocked;
+  $('guest-btn').hidden = blocked;
   $('locked-msg').hidden = !blocked;
 }
 document.querySelector('#start .levels').addEventListener('click', e => {
@@ -817,6 +818,8 @@ document.querySelector('#start .levels').addEventListener('click', e => {
 });
 refreshAccount();
 account.init().then(refreshAccount);
+// if the account server is slow, show the guest buttons anyway
+setTimeout(() => { if (!account.state.ready) { $('play-area').dataset.who = 'guest'; } }, 2500);
 
 let authTab = 'in';
 function setAuthTab(tab) {
@@ -829,15 +832,17 @@ function setAuthTab(tab) {
   $('auth-error').hidden = true;
 }
 for (const a of document.querySelectorAll('.auth-tabs a')) a.addEventListener('click', e => { e.preventDefault(); setAuthTab(a.dataset.tab); });
-$('account-btn').addEventListener('click', async () => {
-  if (account.state.user) {
-    await account.signOut();
-    refreshAccount();
-    return;
-  }
-  setAuthTab('in');
+function openAuth(tab) {
+  setAuthTab(tab);
   $('auth').hidden = false;
-  $('auth-email').focus();
+  (tab === 'up' ? $('auth-name') : $('auth-email')).focus();
+}
+$('login-btn').addEventListener('click', () => openAuth('in'));
+$('signup-btn').addEventListener('click', () => openAuth('up'));
+$('guest-btn').addEventListener('click', start);
+$('logout-btn').addEventListener('click', async () => {
+  await account.signOut();
+  refreshAccount();
 });
 $('auth-close').addEventListener('click', () => { $('auth').hidden = true; });
 $('auth-form').addEventListener('submit', async e => {

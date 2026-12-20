@@ -62,9 +62,26 @@ export function createKevin(scene) {
   }
 
   function update(dt, input, colliders) {
+    let moving;
+    if (input.world) {
+      // Camera-relative movement (third/first person): walk in a world direction.
+      const { dx, dz } = input.world;
+      moving = dx !== 0 || dz !== 0;
+      if (moving) {
+        const speed = input.run ? RUN : WALK;
+        const nx = state.x + dx * speed * dt, nz = state.z + dz * speed * dt;
+        if (!collide(nx, state.z, colliders)) state.x = nx;
+        if (!collide(state.x, nz, colliders)) state.z = nz;
+        phase += dt * (input.run ? 15 : 10);
+      } else phase *= 0.85;
+      const target = input.face ?? (moving ? Math.atan2(dx, dz) : state.facing);
+      let diff = target - state.facing;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      state.facing += diff * Math.min(1, dt * (input.face != null ? 30 : 12));
+    } else {
     // Tank controls: turn left/right, walk forward/backward in the facing direction.
     state.facing -= input.turn * TURN * dt;
-    const moving = input.move !== 0;
+    moving = input.move !== 0;
     if (moving) {
       const speed = (input.run ? RUN : WALK) * (input.move < 0 ? 0.6 : 1);
       const nx = state.x + Math.sin(state.facing) * input.move * speed * dt;
@@ -75,6 +92,7 @@ export function createKevin(scene) {
       phase += dt * (input.run ? 15 : 10) * input.move;
     } else {
       phase *= 0.85;
+    }
     }
     const swing = moving ? Math.sin(phase) * 0.7 : 0;
     legL.rotation.x = swing;

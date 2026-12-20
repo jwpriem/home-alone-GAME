@@ -20,6 +20,13 @@ scene.background = new THREE.Color(0x0d1a2e);
 
 let viewSize = 13; // world units visible vertically
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+// Third and first person use a perspective camera, like Roblox or Fortnite.
+const pcam = new THREE.PerspectiveCamera(70, 1, 0.05, 200);
+let cam = camera;
+const CAM_MODES = ['third', 'first', 'top'];
+const CAM_NAMES = { third: 'Camera achter Kevin', first: 'Door Kevins ogen', top: 'Bovenaanzicht' };
+let camMode = 'third';
+let yaw = Math.PI, pitch = 0.34; // yaw: direction the camera looks, same convention as Kevin's facing
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -30,6 +37,8 @@ function resize() {
   camera.top = viewSize / 2;
   camera.bottom = -viewSize / 2;
   camera.updateProjectionMatrix();
+  pcam.aspect = a;
+  pcam.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 resize();
@@ -88,6 +97,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') return setMute(toggleMute());
   if ((e.code === 'Escape' || e.code === 'KeyP') && (phase === 'prep' || phase === 'night')) return setPaused(!paused);
   if (e.code === 'KeyH') return $('keys-panel').classList.toggle('closed');
+  if (e.code === 'KeyV' && (phase === 'prep' || phase === 'night')) return setCamMode(CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % 3]);
   if (paused || (phase !== 'prep' && phase !== 'night')) return;
   const n = Number(e.key);
   if (n >= 1 && n <= TRAPS.length) select(TRAPS[n - 1].id);
@@ -103,11 +113,50 @@ addEventListener('wheel', e => {
   resize();
 }, { passive: true });
 
-function readInput() {
-  const ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+function readInput(dt) {
+  const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const iy = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-  // Tank controls: left/right turn Kevin, up/down walk forward/backward.
-  return { turn: ix, move: iy, run: keys.has('ShiftLeft') || keys.has('ShiftRight') };
+  if (camMode === 'top') {
+    // Tank controls: left/right turn Kevin, up/down walk forward/backward.
+    const ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+    return { turn: ix, move: iy, run };
+  }
+  // Fortnite-style: A/D step sideways, arrow keys turn the camera, mouse looks around.
+  const strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  yaw -= ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * 2.4 * dt;
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  let dx = fx * iy - fz * strafe, dz = fz * iy + fx * strafe;
+  const len = Math.hypot(dx, dz);
+  if (len > 0) { dx /= len; dz /= len; }
+  return { world: { dx, dz }, face: camMode === 'first' ? yaw : null, move: len > 0 ? 1 : 0, run };
+}
+
+// Mouse look with pointer lock (click the game to capture the mouse).
+canvas.addEventListener('click', () => {
+  if ((phase === 'prep' || phase === 'night') && !paused && camMode !== 'top') canvas.requestPointerLock?.();
+});
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== canvas) return;
+  yaw -= e.movementX * 0.0028;
+  pitch = THREE.MathUtils.clamp(pitch + e.movementY * 0.0022, camMode === 'first' ? -1.2 : -0.35, 1.2);
+});
+document.addEventListener('pointerlockchange', () => {
+  $('look-hint').hidden = document.pointerLockElement === canvas || camMode === 'top';
+  // losing the mouse (Esc) pauses, like in most games
+  if (document.pointerLockElement !== canvas && (phase === 'prep' || phase === 'night') && !paused && camMode !== 'top' && lockedOnce) setPaused(true);
+  if (document.pointerLockElement === canvas) lockedOnce = true;
+});
+let lockedOnce = false;
+
+function setCamMode(m) {
+  camMode = m;
+  if (m !== 'top') { yaw = kevin.state.facing; pitch = m === 'first' ? 0 : 0.34; }
+  else document.exitPointerLock?.();
+  kevin.group.visible = m !== 'first';
+  document.body.dataset.cam = m;
+  $('cam-name').textContent = CAM_NAMES[m];
+  $('look-hint').hidden = m === 'top' || document.pointerLockElement === canvas;
+  toast(`${CAM_NAMES[m]} (V om te wisselen)`, true);
 }
 
 // ---------- HUD ----------
@@ -207,6 +256,7 @@ function start() {
   $('start').hidden = true;
   $('hud').hidden = false;
   refreshTraps();
+  setCamMode('third');
   banner('Fase 1', 'Zet je vallen!');
 }
 
@@ -226,6 +276,7 @@ function arrive() {
   timeLeft = NIGHT_TIME;
   lastTick = -1;
   document.body.classList.add('night');
+  $('keys-panel').classList.add('closed');
   $('phase-name').textContent = 'Fase 2 · Overleven';
   $('timer-label').textContent = 'Politie komt over';
   $('goal-text').textContent = 'Blijf uit hun lichtkegel tot de politie er is. Zoek cadeautjes voor nieuwe vallen en lok ze erin!';
@@ -238,6 +289,7 @@ const STAR = on => `<svg viewBox="0 0 24 24"><path d="M12 2l3 6.6 7.2.8-5.4 4.9 
 function end(won) {
   phase = won ? 'won' : 'lost';
   keys.clear();
+  document.exitPointerLock?.();
   setMusic(null);
   setTension(0);
   $('danger').style.opacity = 0;
@@ -263,6 +315,8 @@ function setPaused(p) {
   keys.clear();
   $('pause').hidden = !p;
   pauseAudio(p);
+  if (p) document.exitPointerLock?.();
+  else if (camMode !== 'top') canvas.requestPointerLock?.();
 }
 
 function setMute(m) {
@@ -280,7 +334,7 @@ function pop(x, y, z, text, size) {
   el.className = 'pow';
   if (size === 'small') el.style.fontSize = '26px';
   el.textContent = text;
-  v3.set(x, y, z).project(camera);
+  v3.set(x, y, z).project(cam);
   el.style.left = `${(v3.x + 1) / 2 * innerWidth}px`;
   el.style.top = `${(1 - v3.y) / 2 * innerHeight}px`;
   el.style.transform = 'translate(-50%, -100%)';
@@ -419,6 +473,7 @@ $('mute-btn').addEventListener('click', () => setMute(toggleMute()));
 $('sound-btn').addEventListener('click', () => setMute(toggleMute()));
 $('keys-toggle').addEventListener('click', () => $('keys-panel').classList.toggle('closed'));
 addEventListener('blur', () => (phase === 'prep' || phase === 'night') && setPaused(true));
+$('cam-btn').addEventListener('click', () => setCamMode(CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % 3]));
 
 // ---------- Labels that float above the house ----------
 const labelBox = $('labels');
@@ -430,7 +485,8 @@ const spotEls = [...labelBox.querySelectorAll('.spot-label')];
 const v3 = new THREE.Vector3();
 let lastHint = null;
 function toScreen(x, y, z, el) {
-  v3.set(x, y, z).project(camera);
+  v3.set(x, y, z).project(cam);
+  el.style.visibility = v3.z > 1 ? 'hidden' : '';
   el.style.transform = `translate(-50%, -100%) translate(${(v3.x + 1) / 2 * innerWidth}px, ${(1 - v3.y) / 2 * innerHeight}px)`;
 }
 function updateLabels(ok) {
@@ -470,7 +526,7 @@ function updateWalls(dt) {
   for (const w of house.walls) {
     const inFront = w.alongX ? w.fixed > z + 0.3 : w.fixed > x + 0.3;
     // on the title screen the whole house is a dollhouse with low walls
-    const target = phase === 'title' ? Math.min(w.fullH, 1.1) : inFront ? LOW : w.fullH;
+    const target = phase === 'title' ? Math.min(w.fullH, 1.1) : camMode !== 'top' ? w.fullH : inFront ? LOW : w.fullH;
     w.h += (target - w.h) * Math.min(1, dt * 8);
     w.mesh.scale.y = w.h;
     w.mesh.position.y = w.h / 2;
@@ -549,7 +605,7 @@ function frame() {
   const t = clock.elapsedTime;
 
   const playing = phase === 'prep' || phase === 'night';
-  const input = playing && !paused ? readInput() : { turn: 0, move: 0 };
+  const input = playing && !paused ? readInput(dt) : { turn: 0, move: 0 };
   kevin.update(dt, input, house.colliders);
   updateNight(dt, t, input);
   updateRoom();
@@ -562,19 +618,37 @@ function frame() {
 
   // Camera: a slow sweep over the house on the title screen, then follows Kevin.
   const title = phase === 'title';
-  const want = title ? 19 : 13;
-  if (Math.abs(viewSize - want) > 0.01 && !zoomed) { viewSize += (want - viewSize) * Math.min(1, rawDt * 2); resize(); }
-  const focus = title ? new THREE.Vector3(10, 0, 7) : new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z);
-  camTarget.lerp(focus, Math.min(1, rawDt * (title ? 1 : 5)));
-  const ang = Math.PI / 4 + (title ? Math.sin(t * 0.12) * 0.35 : 0);
-  camAngle += (ang - camAngle) * Math.min(1, rawDt * 2);
-  camera.position.set(camTarget.x + Math.sin(camAngle) * 19.8, camTarget.y + 17, camTarget.z + Math.cos(camAngle) * 19.8);
+  if (title || camMode === 'top') {
+    cam = camera;
+    const want = title ? 19 : 13;
+    if (Math.abs(viewSize - want) > 0.01 && !zoomed) { viewSize += (want - viewSize) * Math.min(1, rawDt * 2); resize(); }
+    const focus = title ? new THREE.Vector3(10, 0, 7) : new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z);
+    camTarget.lerp(focus, Math.min(1, rawDt * (title ? 1 : 5)));
+    const ang = Math.PI / 4 + (title ? Math.sin(t * 0.12) * 0.35 : 0);
+    camAngle += (ang - camAngle) * Math.min(1, rawDt * 2);
+    camera.position.set(camTarget.x + Math.sin(camAngle) * 19.8, camTarget.y + 17, camTarget.z + Math.cos(camAngle) * 19.8);
+    camera.lookAt(camTarget);
+  } else {
+    cam = pcam;
+    const k = kevin.state;
+    if (camMode === 'first') {
+      pcam.position.set(k.x + Math.sin(k.facing) * 0.12, 1.2, k.z + Math.cos(k.facing) * 0.12);
+      pcam.lookAt(pcam.position.x + Math.sin(yaw) * Math.cos(pitch), 1.2 - Math.sin(pitch), pcam.position.z + Math.cos(yaw) * Math.cos(pitch));
+    } else {
+      // behind and above Kevin; pulled in when a wall is in the way
+      const want = 4.3;
+      const back = yaw + Math.PI;
+      const room = nav.sightDist(k.x, k.z, back, want + 0.4) - 0.35;
+      const dist = Math.max(0.6, Math.min(want, room) * Math.cos(pitch));
+      pcam.position.set(k.x + Math.sin(back) * dist, 1.25 + Math.sin(pitch) * want, k.z + Math.cos(back) * dist);
+      pcam.lookAt(k.x, 1.0, k.z);
+    }
+  }
   if (shake > 0) {
     shake -= rawDt;
-    camera.position.x += (Math.random() - 0.5) * shake;
-    camera.position.y += (Math.random() - 0.5) * shake;
+    cam.position.x += (Math.random() - 0.5) * shake;
+    cam.position.y += (Math.random() - 0.5) * shake;
   }
-  camera.lookAt(camTarget);
   updateLabels(hint.ok);
   drawMinimap(t);
 
@@ -592,10 +666,10 @@ function frame() {
   }
   snowGeo.attributes.position.needsUpdate = true;
 
-  renderer.render(scene, camera);
+  renderer.render(scene, cam);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Handy for testing in the browser console.
-window.game = { kevin, house, traps, burglars, nav, start, arrive, end, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };
+window.game = { setCamMode, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, kevin, house, traps, burglars, nav, start, arrive, end, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };

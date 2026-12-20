@@ -33,6 +33,9 @@
     <div class="goal-head">
       <h2 id="phase-name">Fase 1 · Voorbereiden</h2>
       <div class="icon-btns">
+        <button type="button" class="icon-btn" id="cam-btn" aria-label="Camera wisselen" title="Camera wisselen (V)">
+          <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5" fill="#0d1a2e"/></svg>
+        </button>
         <button type="button" class="icon-btn" id="mute-btn" aria-label="Geluid aan of uit"></button>
         <button type="button" class="icon-btn" id="pause-btn" aria-label="Pauze">
           <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
@@ -53,7 +56,10 @@
     <button type="button" id="keys-toggle"><kbd>H</kbd> Besturing</button>
     <div id="keys-list">
       <span><kbd>W</kbd><kbd>S</kbd> vooruit, achteruit</span>
-      <span><kbd>A</kbd><kbd>D</kbd> draaien</span>
+      <span class="cam3d"><kbd>A</kbd><kbd>D</kbd> opzij stappen</span>
+      <span class="cam3d">Muis of <kbd>←</kbd><kbd>→</kbd> rondkijken</span>
+      <span class="camtop"><kbd>A</kbd><kbd>D</kbd> draaien</span>
+      <span><kbd>V</kbd> camera wisselen</span>
       <span><kbd>Shift</kbd> rennen</span>
       <span class="trapkeys"><kbd>1</kbd>–<kbd>5</kbd> kies een val</span>
       <span class="trapkeys"><kbd>E</kbd> val zetten</span>
@@ -71,6 +77,8 @@
   </section>
 
   <div id="toast" hidden></div>
+  <div id="crosshair"></div>
+  <div id="look-hint" hidden>Klik in het spel om met de muis rond te kijken · <span id="cam-name"></span></div>
 </div>
 
 <div id="banner" hidden><small id="banner-small"></small><strong id="banner-big"></strong></div>

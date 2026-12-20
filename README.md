@@ -10,6 +10,11 @@ python3 -m http.server 8000
 
 ## Controls
 
+Camera (V to switch): behind Kevin (default, like Roblox/Fortnite), first person, or the isometric overview.
+
+- Mouse (click the game first) or left/right arrows: look around (behind Kevin / first person)
+- A/D: step sideways (behind Kevin / first person) or turn (overview)
+
 - W/S or up/down: walk forward and backward
 - A/D or left/right: turn
 - Shift: run

@@ -2,8 +2,8 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { LEVEL } from './level.js?v=20261220150803';
-import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261220150803';
+import { LEVEL } from './level.js?v=20261220154417';
+import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261220154417';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side

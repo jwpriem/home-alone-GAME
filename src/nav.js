@@ -1,7 +1,7 @@
 // Grid navigation for the burglars on every floor: which cells are walkable,
 // A* paths (also up and down stairs and ladders) and line of sight.
-import { S, onStairs, levelAt, floorY, roomAt } from './house.js?v=20261220150803';
-import { LEVEL } from './level.js?v=20261220150803';
+import { S, onStairs, levelAt, floorY, roomAt } from './house.js?v=20261220154417';
+import { LEVEL } from './level.js?v=20261220154417';
 
 const CELL = 0.5;
 const PAD = 0.3; // keep a little distance from walls and furniture

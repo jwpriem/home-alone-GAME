@@ -3,15 +3,15 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVEL } from './level.js?v=20261220150803';
-import * as account from './account.js?v=20261220150803';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220150803';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220150803';
-import { createNav } from './nav.js?v=20261220150803';
-import { createBurglars } from './burglars.js?v=20261220150803';
-import { createKevin } from './kevin.js?v=20261220150803';
-import { setupTouch } from './touch.js?v=20261220150803';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220150803';
+import { LEVEL } from './level.js?v=20261220154417';
+import * as account from './account.js?v=20261220154417';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220154417';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220154417';
+import { createNav } from './nav.js?v=20261220154417';
+import { createBurglars } from './burglars.js?v=20261220154417';
+import { createKevin } from './kevin.js?v=20261220154417';
+import { setupTouch } from './touch.js?v=20261220154417';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220154417';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -130,6 +130,23 @@ const nav = createNav(house.colliders);
 const burglars = createBurglars(scene, nav, house.doors);
 let noise = 0;
 const hits = [];
+// Score: the same sum as the server's submit_score (which checks it again).
+let combos = 0, spotted = 0, prepLeft = 0;
+const lastHitAt = new Map();
+function addHit(b, type) {
+  hits.push({ who: b.name, type });
+  // two hits on the same burglar within 5 seconds is a combo
+  const prev = lastHitAt.get(b);
+  if (prev !== undefined && nightTime - prev <= 5) { combos++; lastHitAt.delete(b); toast('Combo! +50', true); }
+  else lastHitAt.set(b, nightTime);
+}
+const STAR_AT = LEVEL === 2 ? [900, 1600, 2300] : [800, 1400, 2000];
+function scoreOf(st) {
+  const hitsN = Math.min(st.hits, LEVEL === 2 ? 50 : 11);
+  let total = hitsN * 100 + Math.min(st.combos, Math.floor(hitsN / 2)) * 50 + st.prep_left * 2;
+  if (st.won) total += 500 + Math.max(0, 300 - 50 * st.spotted) + (LEVEL === 2 ? st.night_left * 3 : 0);
+  return total;
+}
 let paused = false;
 let nightTime = 0; // seconds survived
 let shake = 0;
@@ -342,7 +359,7 @@ function updateTimer(dt) {
 }
 
 function start() {
-  if (phase !== 'title' || !$('auth').hidden || LEVEL > account.state.maxLevel) return;
+  if (phase !== 'title' || !$('auth').hidden || !$('board').hidden || LEVEL > account.state.maxLevel) return;
   initAudio();
   setMusic('calm');
   phase = 'prep';
@@ -367,6 +384,7 @@ function banner(small, big) {
 
 // The burglars arrive: the night phase starts.
 function arrive() {
+  prepLeft = Math.ceil(timeLeft);
   phase = 'night';
   timeLeft = NIGHT_TIME;
   lastTick = -1;
@@ -402,7 +420,18 @@ function end(won, why) {
       : 'Level 2 is vrijgespeeld! Log in op het startscherm om dit te bewaren.';
     $('saved-msg').hidden = false;
   });
-  const stars = won ? 1 + (hits.length >= (LEVEL === 2 ? 4 : 2)) + (hits.length >= (LEVEL === 2 ? 6 : 4)) : hits.length >= 3 ? 1 : 0;
+  const stats = { won, hits: hits.length, combos, prep_left: prepLeft, spotted, night_left: won && LEVEL === 2 ? Math.floor(timeLeft) : 0 };
+  const score = scoreOf(stats);
+  const stars = STAR_AT.filter(n => score >= n).length;
+  $('score').textContent = score;
+  $('record').hidden = true;
+  showBoard($('end-board'), account.state.user ? 'Je score wordt bewaard...' : 'Log in op het startscherm om mee te doen op de ranglijst.', !account.state.user);
+  if (account.state.user) {
+    account.submitScore(LEVEL, stats).then(r => {
+      if (r) { $('score').textContent = r.score; $('record').hidden = !r.record; }
+      showBoard($('end-board'), r?.record ? '' : `Je beste score: ${r?.best ?? score}`);
+    }).catch(e => { console.warn('score', e); showBoard($('end-board'), 'Je score kon niet bewaard worden.'); });
+  }
   $('stars').innerHTML = [0, 1, 2].map(i => STAR(i < stars)).join('');
   $('end-title').textContent = won ? (LEVEL === 2 ? 'Gevangen!' : 'Gered!') : why === 'time' ? 'Te laat!' : 'Gepakt!';
   $('end-sub').textContent = won
@@ -547,7 +576,7 @@ function toggleLamp() {
     if (!b.body.visible || Math.hypot(b.x - kevin.state.x, b.z - kevin.state.z) > 7 || !lampBeam(b)) continue;
     if (burglars.blind(b)) {
       blindCool = 6;
-      hits.push({ who: b.name, type: 'blind' });
+      addHit(b, 'blind');
       sfx.trap('torch');
       pop(b.x, b.y + 2.2, b.z, 'FLITS!');
       toast(`${b.name} is verblind!`, true);
@@ -585,7 +614,7 @@ function footsteps(dt) {
   }
 }
 function onPit(b) {
-  hits.push({ who: b.name, type: 'pit' });
+  addHit(b, 'pit');
   sfx.trap('paint');
   pop(b.x, 1.5, b.z, 'PLOF!');
   shake = 0.35;
@@ -619,13 +648,13 @@ function updateNight(dt, t, input) {
     lamp: lampOn,
     onTrap(b, p) {
       traps.consume(p);
-      hits.push({ who: b.name, type: p.type });
+      addHit(b, p.type);
       sfx.trap(p.type);
       pop(b.x, b.y + 2.2, b.z, POW[p.type]);
       shake = 0.35;
       toast(`${b.name} trapt in de val!`, true);
     },
-    onSpot() { sfx.spotted(); },
+    onSpot() { spotted++; sfx.spotted(); },
     onCatch() { if (phase === 'night') end(false); },
     shadowsDirty,
   });
@@ -735,6 +764,38 @@ function updatePolice(dt, t) {
 }
 
 // The start screen: pick a level (it reloads the page with ?level=...).
+// The leaderboard (top 10 of this level, and your own best below it).
+async function showBoard(root, note = '', load = true) {
+  root.querySelectorAll('.board-level').forEach(e => (e.textContent = `· Level ${LEVEL}`));
+  const list = root.querySelector('.board-list');
+  const noteEl = root.querySelector('.board-note');
+  noteEl.textContent = note;
+  list.innerHTML = '<li class="gap">Laden...</li>';
+  if (!load) return;
+  try {
+    const rows = await account.leaderboard(LEVEL);
+    list.textContent = '';
+    if (!rows.length) list.innerHTML = '<li class="gap">Nog geen scores. Wees de eerste!</li>';
+    let prev = 0;
+    for (const r of rows) {
+      if (r.rank > prev + 1 && prev >= 10) list.insertAdjacentHTML('beforeend', '<li class="gap">...</li>');
+      prev = r.rank;
+      const li = document.createElement('li');
+      li.classList.toggle('mine', !!r.mine);
+      const rank = document.createElement('b'); rank.textContent = r.rank + '.';
+      const name = document.createElement('span'); name.textContent = r.name + (r.mine ? ' (jij)' : '');
+      const pts = document.createElement('b'); pts.textContent = r.score;
+      li.append(rank, name, pts);
+      list.append(li);
+    }
+  } catch (e) {
+    console.warn('leaderboard', e);
+    list.innerHTML = '<li class="gap">De ranglijst kon niet geladen worden.</li>';
+  }
+}
+$('board-btn').addEventListener('click', () => { $('board').hidden = false; showBoard($('board')); });
+$('board-close').addEventListener('click', () => { $('board').hidden = true; });
+
 // Accounts: who is logged in, and which levels are open.
 function refreshAccount() {
   const st = account.state;

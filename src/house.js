@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LEVEL } from './level.js?v=20261220150803';
-import * as tex from './textures.js?v=20261220150803';
+import { LEVEL } from './level.js?v=20261220154417';
+import * as tex from './textures.js?v=20261220154417';
 
 export const WALL_H = 3.2;
 // The whole house is built at this scale: rooms, doors and furniture are 15%

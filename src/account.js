@@ -10,7 +10,8 @@ let client = null;
 async function neon() {
   if (!client) {
     const { createClient } = await import('../vendor/neon.js');
-    client = createClient({ auth: { url: AUTH_URL }, dataApi: { url: DATA_URL } });
+    // allowAnonymous: guests get a short-lived token, so they can read the leaderboard too
+    client = createClient({ auth: { url: AUTH_URL, allowAnonymous: true }, dataApi: { url: DATA_URL } });
   }
   return client;
 }
@@ -92,4 +93,22 @@ export async function levelWon(level) {
   sessionStorage.setItem(GUEST_KEY, String(next));
   if (state.user) await save(next).catch(e => console.warn('save', e));
   return true;
+}
+
+// Scores. The server works the score out again from the game's numbers (and caps them),
+// so the leaderboard holds the server's score, not whatever the page claims.
+export async function submitScore(level, stats) {
+  if (!state.user) return null;
+  const c = await neon();
+  const { data, error } = await c.rpc('submit_score', { p_level: level, p_stats: stats });
+  if (error) throw error;
+  return data; // { score, best, record }
+}
+
+// Top 10 for a level, plus your own best when you are logged in and not in the top 10.
+export async function leaderboard(level) {
+  const c = await neon();
+  const { data, error } = await c.rpc('leaderboard', { p_level: level });
+  if (error) throw error;
+  return data || [];
 }

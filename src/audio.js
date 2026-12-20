@@ -37,7 +37,9 @@ export function setMusic(m) { mode = m; step = 0; if (own) m ? own.play().catch(
 // ---------- your own music ----------
 // A song picked from your own computer. It stays in this browser (IndexedDB)
 // and is never uploaded anywhere.
-let own = null, ownNode = null, ownUrl = null;
+let own = null, ownNode = null, ownUrl = null, isOwn = false;
+// the music an admin uploaded for every player: used when you have not picked your own song
+let shared = null; // { id, blob, name }
 const DB = () => new Promise((res, rej) => {
   const r = indexedDB.open('ha-music', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('songs');
@@ -68,24 +70,49 @@ function connectOwn() {
   g.gain.value = 1.6; // musicGain is tuned for the soft built-in tune
   ownNode.connect(g).connect(musicGain);
 }
-export const ownSongName = () => (own ? own.dataset.name : null);
+export const ownSongName = () => (own && isOwn ? own.dataset.name : null);
 export async function setOwnSong(file) {
   useSong(file);
   own.dataset.name = file.name;
+  isOwn = true;
   try { await dbDo('readwrite', s => s.put({ blob: file, name: file.name }, 'song')); } catch { /* private mode: only for this visit */ }
 }
 export async function loadOwnSong() {
   try {
     const rec = await dbDo('readonly', s => s.get('song'));
-    if (rec) { useSong(rec.blob); own.dataset.name = rec.name; }
+    if (rec) { useSong(rec.blob); own.dataset.name = rec.name; isOwn = true; }
   } catch { /* no stored song */ }
   return ownSongName();
 }
 export async function clearOwnSong() {
   if (own) { own.pause(); own.removeAttribute('src'); own.load(); own.dataset.name = ''; }
-  own = null; ownNode = null;
+  own = null; ownNode = null; isOwn = false;
   try { await dbDo('readwrite', s => s.delete('song')); } catch { /* ignore */ }
+  if (shared) useShared();
 }
+function useShared() {
+  useSong(shared.blob);
+  own.dataset.name = shared.name;
+}
+// The admin's song. cached(): the copy this browser kept, if it is still the current one.
+export async function cachedSharedSong(id) {
+  try {
+    const rec = await dbDo('readonly', s => s.get('shared'));
+    return rec && rec.id === id ? rec.blob : null;
+  } catch { return null; }
+}
+export async function setSharedSong(info, blob) {
+  if (!info) {
+    shared = null;
+    if (own && !isOwn) { own.pause(); own.removeAttribute('src'); own.load(); own = null; ownNode = null; }
+    try { await dbDo('readwrite', s => s.delete('shared')); } catch { /* ignore */ }
+    return;
+  }
+  shared = { id: info.id, blob, name: info.name };
+  try { await dbDo('readwrite', s => s.put({ id: info.id, blob, name: info.name }, 'shared')); } catch { /* ignore */ }
+  if (!isOwn) useShared();
+}
+export const sharedSongName = () => (shared ? shared.name : null);
 export function setTension(v) { tension = v; }
 export function pauseAudio(p) {
   if (ctx) p ? ctx.suspend() : ctx.resume();

@@ -112,3 +112,65 @@ export async function leaderboard(level) {
   if (error) throw error;
   return data || [];
 }
+
+// ---------- admins and the music every player hears ----------
+// Admins are listed in the admins table in Neon. Their upload is stored in the database in pieces
+// (music + music_chunks) and every player's browser downloads it once and keeps it.
+export async function amAdmin() {
+  if (!state.user) return false;
+  const c = await neon();
+  const { data, error } = await c.rpc('am_admin');
+  if (error) { console.warn('admin', error); return false; }
+  return data === true;
+}
+
+export async function musicInfo() {
+  const c = await neon();
+  const { data, error } = await c.rpc('music_info');
+  if (error) throw error;
+  return (Array.isArray(data) ? data[0] : data) || null; // { id, name, mime, size, chunks }
+}
+
+const b64ToBytes = b64 => Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
+function bytesToB64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export async function downloadMusic(info) {
+  const c = await neon();
+  const parts = [];
+  for (let i = 0; i < info.chunks; i++) {
+    const { data, error } = await c.rpc('music_get', { p_id: info.id, p_idx: i });
+    if (error || typeof data !== 'string') throw error || new Error('missing piece');
+    parts.push(b64ToBytes(data));
+  }
+  return new Blob(parts, { type: info.mime });
+}
+
+const CHUNK = 700 * 1024; // bytes per piece (about 0.9 MB once encoded)
+export async function uploadMusic(file, onProgress = () => {}) {
+  if (!file.type.startsWith('audio/')) throw new Error('Kies een muziekbestand (bijvoorbeeld een mp3).');
+  if (file.size > 20e6) throw new Error('Dit bestand is te groot. Kies een liedje kleiner dan 20 MB.');
+  const c = await neon();
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK));
+  const begin = await c.rpc('music_begin', { p_name: file.name, p_mime: file.type, p_size: bytes.length, p_chunks: chunks });
+  if (begin.error) throw new Error(begin.error.message?.includes('not admin') ? 'Je bent geen admin.' : 'Uploaden lukte niet.');
+  const id = begin.data;
+  for (let i = 0; i < chunks; i++) {
+    const { error } = await c.rpc('music_chunk', { p_id: id, p_idx: i, p_data: bytesToB64(bytes.subarray(i * CHUNK, (i + 1) * CHUNK)) });
+    if (error) throw new Error('Uploaden lukte niet. Probeer het nog eens.');
+    onProgress((i + 1) / chunks);
+  }
+  const { error } = await c.rpc('music_finish', { p_id: id });
+  if (error) throw new Error('Uploaden lukte niet. Probeer het nog eens.');
+  return id;
+}
+
+export async function clearMusic() {
+  const c = await neon();
+  const { error } = await c.rpc('music_clear');
+  if (error) throw new Error('Verwijderen lukte niet.');
+}

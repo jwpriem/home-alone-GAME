@@ -268,3 +268,8 @@ body.dark #scene { filter: saturate(0.7); }
 @media (max-width: 520px) {
   .auth-row > * { flex: 1 1 120px; padding-left: 12px; padding-right: 12px; }
 }
+
+#admin { z-index: 20; }
+.admin-current { font: 700 15px Nunito, sans-serif; color: var(--amber); }
+.admin-row { justify-content: center; margin: 14px 0; }
+.admin-msg { font: 700 14px Nunito, sans-serif; min-height: 1.2em; }

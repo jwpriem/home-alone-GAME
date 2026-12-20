@@ -3,15 +3,15 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVEL } from './level.js?v=20261220161651';
-import * as account from './account.js?v=20261220161651';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220161651';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220161651';
-import { createNav } from './nav.js?v=20261220161651';
-import { createBurglars } from './burglars.js?v=20261220161651';
-import { createKevin } from './kevin.js?v=20261220161651';
-import { setupTouch } from './touch.js?v=20261220161651';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220161651';
+import { LEVEL } from './level.js?v=20261220193036';
+import * as account from './account.js?v=20261220193036';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220193036';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220193036';
+import { createNav } from './nav.js?v=20261220193036';
+import { createBurglars } from './burglars.js?v=20261220193036';
+import { createKevin } from './kevin.js?v=20261220193036';
+import { setupTouch } from './touch.js?v=20261220193036';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261220193036';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -359,7 +359,7 @@ function updateTimer(dt) {
 }
 
 function start() {
-  if (phase !== 'title' || !$('auth').hidden || !$('board').hidden || LEVEL > account.state.maxLevel) return;
+  if (phase !== 'title' || !$('auth').hidden || !$('board').hidden || !$('admin').hidden || LEVEL > account.state.maxLevel) return;
   initAudio();
   setMusic('calm');
   phase = 'prep';
@@ -801,6 +801,8 @@ function refreshAccount() {
   const st = account.state;
   $('play-area').dataset.who = !st.ready ? 'loading' : st.user ? 'user' : 'guest';
   $('account-name').textContent = st.user ? st.user.name || st.user.email : '';
+  $('admin-link').hidden = true;
+  if (st.user) account.amAdmin().then(yes => { $('admin-link').hidden = !yes; });
   for (const a of document.querySelectorAll('#start .levels a')) {
     const locked = Number(a.dataset.level) > st.maxLevel;
     a.classList.toggle('locked', locked);
@@ -923,7 +925,52 @@ $('song-clear').addEventListener('click', async () => {
   showSong(null);
   if (phase === 'prep') setMusic('calm'); else if (phase === 'night') setMusic('night');
 });
-loadOwnSong().then(showSong);
+loadOwnSong().then(showSong).then(loadSharedSong);
+
+// The music an admin uploaded for everyone: downloaded once, then kept in this browser.
+async function loadSharedSong() {
+  try {
+    const info = await account.musicInfo();
+    if (!info) { await setSharedSong(null); return; }
+    const blob = (await cachedSharedSong(info.id)) || (await account.downloadMusic(info));
+    await setSharedSong(info, blob);
+  } catch (e) { console.warn('shared music', e); }
+}
+
+// Admin: upload the music every player hears.
+function showAdminSong() {
+  const name = sharedSongName();
+  $('admin-current').textContent = name ? `Nu voor iedereen: ${name}` : 'Er is nog geen eigen muziek: iedereen hoort de muziek van de game.';
+  $('admin-clear').hidden = !name;
+}
+$('admin-btn').addEventListener('click', () => { showAdminSong(); $('admin-msg').textContent = ''; $('admin').hidden = false; });
+$('admin-close').addEventListener('click', () => { $('admin').hidden = true; });
+$('admin-upload').addEventListener('click', () => $('admin-file').click());
+$('admin-file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  const busy = on => { $('admin-upload').disabled = on; $('admin-clear').disabled = on; };
+  busy(true);
+  $('admin-msg').textContent = 'Uploaden... 0%';
+  try {
+    const id = await account.uploadMusic(f, p => ($('admin-msg').textContent = `Uploaden... ${Math.round(p * 100)}%`));
+    await setSharedSong({ id, name: f.name }, f);
+    $('admin-msg').textContent = 'Klaar! Iedere speler hoort dit liedje nu (behalve wie zelf eigen muziek heeft gekozen).';
+  } catch (err) {
+    $('admin-msg').textContent = err.message || 'Uploaden lukte niet.';
+  }
+  busy(false);
+  showAdminSong();
+});
+$('admin-clear').addEventListener('click', async () => {
+  try {
+    await account.clearMusic();
+    await setSharedSong(null);
+    $('admin-msg').textContent = 'Verwijderd. Iedereen hoort weer de muziek van de game.';
+  } catch (err) { $('admin-msg').textContent = err.message; }
+  showAdminSong();
+});
 tap($('keys-toggle'), () => $('keys-panel').classList.toggle('closed'));
 addEventListener('blur', () => (phase === 'prep' || phase === 'night') && setPaused(true));
 tap($('cam-btn'), () => setCamMode(CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % 3]));

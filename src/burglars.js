@@ -2,8 +2,8 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { LEVEL } from './level.js?v=20261220193036';
-import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261220193036';
+import { LEVEL } from './level.js?v=20261220193241';
+import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261220193241';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side
@@ -16,6 +16,7 @@ const STUN = {
   paint: { time: 4.5, anim: 'fall', say: ['BONK!', 'Verfblik?!'] },
   slide: { time: 3, anim: 'fall', say: ['Wieeee!', 'Ik glij weg!'] },
   blind: { time: 3, anim: 'hop', say: ['Mijn ogen!', 'Ik zie niks!'] },
+  snow: { time: 2.2, anim: 'fall', say: ['Brrr!', 'Sneeuw?!', 'Hé, jij!', 'Koud koud koud!'] },
 };
 
 function buildModel(o) {
@@ -225,6 +226,13 @@ export function createBurglars(scene, nav, doors) {
     return true;
   }
 
+  // Hit by a snowball: he falls over for a moment.
+  function snowball(b) {
+    if (b.state === 'stunned' || b.state === 'pit' || b.state === 'waiting' || b.state === 'enter') return false;
+    stun(b, 'snow');
+    return true;
+  }
+
   // ctx: { kevin, noise, traps, onTrap(b, trap), onCatch(b), pit, onPit(b), dark, lamp }
   function update(dt, t, ctx) {
     const k = ctx.kevin;
@@ -403,5 +411,5 @@ export function createBurglars(scene, nav, doors) {
     list.forEach(b => { b.cone.visible = false; b.body.visible = false; b.flame.visible = false; b.g.rotation.x = 0; });
   }
 
-  return { list, update, reset, blind };
+  return { list, update, reset, blind, snowball };
 }

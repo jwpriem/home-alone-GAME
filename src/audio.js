@@ -233,6 +233,7 @@ export const sfx = {
     tone(1300, t, 0.22, { type: 'sine', vol: 0.22, attack: 0.03, slide: 1.7 });
     tone(2100, t + 0.26, 0.42, { type: 'sine', vol: 0.22, attack: 0.03, slide: 0.55 });
   },
+  throw() { noise(now(), 0.18, { vol: 0.35, freq: 900, type: 'bandpass' }); },
   zip() { noise(now(), 2.2, { vol: 0.25, freq: 1800, type: 'bandpass' }); tone(500, now(), 2.2, { type: 'sine', vol: 0.06, slide: 1.8 }); },
   power(on) { const t = now(); on ? [0, 7].forEach((s, i) => tone(N(s), t + i * 0.08, 0.15, { type: 'square', vol: 0.06 })) : (tone(220, t, 0.6, { type: 'sawtooth', vol: 0.12, slide: 0.3 }), noise(t, 0.15, { vol: 0.5, freq: 3000, type: 'highpass' })); },
   step(v) { noise(now(), 0.08, { vol: 0.5 * v, freq: 160, type: 'lowpass' }); },

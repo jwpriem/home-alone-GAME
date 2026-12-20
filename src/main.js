@@ -3,15 +3,16 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVEL } from './level.js?v=20261220193036';
-import * as account from './account.js?v=20261220193036';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220193036';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220193036';
-import { createNav } from './nav.js?v=20261220193036';
-import { createBurglars } from './burglars.js?v=20261220193036';
-import { createKevin } from './kevin.js?v=20261220193036';
-import { setupTouch } from './touch.js?v=20261220193036';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261220193036';
+import { LEVEL } from './level.js?v=20261220193241';
+import * as account from './account.js?v=20261220193241';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220193241';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220193241';
+import { createNav } from './nav.js?v=20261220193241';
+import { createBurglars } from './burglars.js?v=20261220193241';
+import { createKevin } from './kevin.js?v=20261220193241';
+import { createSnowballs } from './snow.js?v=20261220193241';
+import { setupTouch } from './touch.js?v=20261220193241';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261220193241';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -21,7 +22,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 
-if (LEVEL === 2) document.body.classList.add('level2');
+if (LEVEL >= 2) document.body.classList.add('level2');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1a2e);
 scene.fog = new THREE.FogExp2(0x0d1a2e, 0.012);
@@ -173,6 +174,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyQ' || e.code === 'Backspace') pickUpTrap();
   if (e.code === 'KeyF') whistle();
   if (e.code === 'KeyR') toggleLamp();
+  if (e.code === 'KeyG') throwSnow();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -228,6 +230,7 @@ const touch = setupTouch({
     else if (act === 'lamp') toggleLamp();
     else if (act === 'pickup') pickUpTrap();
     else if (act === 'whistle') whistle();
+    else if (act === 'snow') throwSnow();
     else if (act === 'cam') setCamMode(CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % 3]);
   },
 });
@@ -484,6 +487,36 @@ function pop(x, y, z, text, size) {
 // Whistle (F): lures every burglar who is not chasing you to where you stand.
 let whistleAt = null, whistleCool = 0;
 const WHISTLE_COOL = 5;
+// Snowballs: as many as you like, but only outside.
+const snow = createSnowballs(scene, house.colliders);
+let snowCool = 0, snowHits = 0;
+const OUTSIDE = ['garden', 'treehouse', 'roof', 'street', 'yard'];
+function isOutside() {
+  const k = kevin.state;
+  if (LEVEL < 2) return false;
+  if (k.floor === 2) return true;
+  const r = roomAt(k.x, k.z, k.floor);
+  return !!r && OUTSIDE.includes(r.outside ? 'street' : r.id);
+}
+function throwSnow() {
+  if (paused || (phase !== 'prep' && phase !== 'night')) return;
+  if (!isOutside()) { toast('Sneeuwballen gooien kan alleen buiten'); return; }
+  if (snowCool > 0) return;
+  snowCool = 0.3;
+  snow.toss(kevin.state, phase === 'night' ? burglars.list : []);
+  sfx.throw?.();
+}
+function updateSnow(dt) {
+  snowCool = Math.max(0, snowCool - dt);
+  $('snow-btn').classList.toggle('lit', isOutside());
+  snow.update(dt, phase === 'night' ? burglars.list : [], b => {
+    if (!burglars.snowball(b)) return;
+    snowHits++;
+    sfx.trap('balls');
+    pop(b.x, b.y + 2.2, b.z, 'PATS!');
+  }, floorY);
+}
+
 function whistle() {
   if (paused || phase !== 'night') { if (phase === 'prep') toast('Fluiten werkt pas als de boeven er zijn'); return; }
   if (whistleCool > 0) return sfx.nope();
@@ -1178,6 +1211,7 @@ function frame() {
   kevin.update(dt, input, house.colliders);
   updateOutage(dt);
   updateNight(dt, t, input);
+  updateSnow(dt);
   updateRoom();
   updateTimer(dt);
   updatePolice(dt, t);

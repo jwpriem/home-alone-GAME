@@ -178,3 +178,25 @@ body[data-cam="first"] #crosshair { display: block; }
 /* own music picker */
 .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--amber); text-decoration: underline; cursor: pointer; }
 .song-name { margin: 0; font-size: 0.85rem; opacity: 0.75; text-align: center; }
+
+/* ---------- touch screens (iPad) ---------- */
+html, body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+.touch-only { display: none; }
+body.touch .touch-only { display: revert; }
+body.touch .mouse-only { display: none; }
+body.touch #keys-panel { display: none; }
+#stick { position: absolute; left: calc(28px + env(safe-area-inset-left)); bottom: calc(28px + env(safe-area-inset-bottom)); width: 150px; height: 150px; border-radius: 50%; pointer-events: auto; touch-action: none;
+  background: radial-gradient(circle, rgba(246, 239, 226, 0.10), rgba(12, 22, 40, 0.55)); border: 2px solid rgba(246, 239, 226, 0.25); box-shadow: var(--shadow); }
+body.touch #stick { display: block; }
+#stick-knob { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: var(--ivory); opacity: 0.85; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
+#stick.on #stick-knob { opacity: 1; background: var(--amber); }
+#touch-buttons { position: absolute; right: calc(24px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); pointer-events: auto; }
+body.touch #touch-buttons { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; gap: 12px; align-items: end; }
+.tb { width: 70px; height: 70px; border-radius: 50%; border: 2px solid rgba(246, 239, 226, 0.3); background: var(--panel); color: var(--ivory); font: 900 14px/1.05 Nunito, sans-serif; box-shadow: var(--shadow); touch-action: none; }
+.tb svg { width: 30px; height: 30px; }
+.tb.big { width: 96px; height: 96px; font-size: 17px; background: var(--red); border-color: rgba(255, 255, 255, 0.35); grid-row: span 2; }
+.tb.down { transform: scale(0.92); filter: brightness(1.25); }
+/* keep the trap bar clear of the joystick and buttons */
+body.touch #trap-bar { bottom: calc(16px + env(safe-area-inset-bottom)); }
+body.touch .slot { width: 58px; height: 58px; }
+@media (max-width: 1100px) { body.touch #trap-bar { bottom: auto; top: 96px; } }

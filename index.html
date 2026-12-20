@@ -2,24 +2,29 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kevin's huis">
 <title>Kevin's huis – Level 1</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@500;700;800;900&display=swap">
-<link rel="stylesheet" href="./style.css?v=20261220122341">
+<link rel="stylesheet" href="./style.css?v=20261220122707">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/jsm/" } }
 </script>
 <!-- fetch every module at once instead of one import after another -->
 <link rel="modulepreload" href="./vendor/three.module.min.js">
-<link rel="modulepreload" href="./src/main.js?v=20261220122341">
-<link rel="modulepreload" href="./src/house.js?v=20261220122341">
-<link rel="modulepreload" href="./src/textures.js?v=20261220122341">
-<link rel="modulepreload" href="./src/kevin.js?v=20261220122341">
-<link rel="modulepreload" href="./src/burglars.js?v=20261220122341">
-<link rel="modulepreload" href="./src/nav.js?v=20261220122341">
-<link rel="modulepreload" href="./src/traps.js?v=20261220122341">
-<link rel="modulepreload" href="./src/audio.js?v=20261220122341">
+<link rel="modulepreload" href="./src/main.js?v=20261220122707">
+<link rel="modulepreload" href="./src/house.js?v=20261220122707">
+<link rel="modulepreload" href="./src/textures.js?v=20261220122707">
+<link rel="modulepreload" href="./src/kevin.js?v=20261220122707">
+<link rel="modulepreload" href="./src/burglars.js?v=20261220122707">
+<link rel="modulepreload" href="./src/nav.js?v=20261220122707">
+<link rel="modulepreload" href="./src/traps.js?v=20261220122707">
+<link rel="modulepreload" href="./src/audio.js?v=20261220122707">
+<link rel="modulepreload" href="./src/touch.js?v=20261220122707">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/EffectComposer.js">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/RenderPass.js">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/UnrealBloomPass.js">
@@ -94,7 +99,16 @@
 
   <div id="toast" hidden></div>
   <div id="crosshair"></div>
-  <div id="look-hint" hidden>Klik in het spel om met de muis rond te kijken · <span id="cam-name"></span></div>
+  <div id="look-hint" hidden><span class="mouse-only">Klik in het spel om met de muis rond te kijken</span><span class="touch-only">Sleep over het scherm om rond te kijken</span> · <span id="cam-name"></span></div>
+  <!-- touch screens: joystick and action buttons -->
+  <div id="stick" class="touch-only"><div id="stick-knob"></div></div>
+  <div id="touch-buttons" class="touch-only">
+    <button type="button" data-act="place" class="tb big">Zet<br>val</button>
+    <button type="button" data-act="pickup" class="tb">Pak<br>op</button>
+    <button type="button" data-act="cam" class="tb">
+      <svg viewBox="0 0 24 24"><path d="M4 8h3l2-2h6l2 2h3v11H4z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+  </div>
 </div>
 
 <div id="banner" hidden><small id="banner-small"></small><strong id="banner-big"></strong></div>
@@ -119,7 +133,7 @@
       </li>
     </ol>
     <button id="start-btn" class="big-btn" type="button">Speel</button>
-    <p class="hint">Of druk op spatie. Speel met geluid aan voor de beste sfeer. <button id="song-btn2" class="link-btn" type="button">Eigen muziek kiezen</button></p>
+    <p class="hint"><span class="mouse-only">Of druk op spatie. </span> Speel met geluid aan voor de beste sfeer. <button id="song-btn2" class="link-btn" type="button">Eigen muziek kiezen</button></p>
   </div>
 </div>
 
@@ -153,6 +167,6 @@
   </div>
 </div>
 
-<script type="module" src="./src/main.js?v=20261220122341"></script>
+<script type="module" src="./src/main.js?v=20261220122707"></script>
 </body>
 </html>

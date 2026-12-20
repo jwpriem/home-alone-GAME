@@ -1,6 +1,8 @@
 // Traps from the film: what they are, how they look, and where they may go.
 import * as THREE from 'three';
-import { roomAt, S } from './house.js?v=20261220122341';
+import { roomAt, S } from './house.js?v=20261220122707';
+// what to tell the player: a key on a keyboard, a button on a tablet
+const PRESS = () => (document.body.classList.contains('touch') ? 'Tik op Zet val' : 'Druk op E');
 
 // Places in the house where the special traps belong.
 export const SPOTS = [
@@ -216,9 +218,9 @@ export function createTrapManager(scene, colliders) {
       if (!free.length) return { text: 'Alle plekken voor deze val zijn al bezet. Kies een andere val.', ok: false };
       const names = free.map(r => r.spot.name).join(' of ');
       if (near.d > 1.4) return { text: `Loop naar ${names}. Volg de gele pijl naar de lichtbundel.`, ok: false };
-      return g.ok ? { text: `Je staat bij ${near.r.spot.name}. Druk op E om de val te zetten!`, ok: true } : { text: g.why, ok: false };
+      return g.ok ? { text: `Je staat bij ${near.r.spot.name}. ${PRESS()} om de val te zetten!`, ok: true } : { text: g.why, ok: false };
     }
-    if (g.ok) return { text: 'De ring voor Kevin is groen: druk op E om de val hier neer te leggen.', ok: true };
+    if (g.ok) return { text: `De ring voor Kevin is groen: ${PRESS()[0].toLowerCase() + PRESS().slice(1)} om de val hier neer te leggen.`, ok: true };
     return { text: `De ring is rood: ${g.why.toLowerCase()} Loop naar een open stuk vloer.`, ok: false };
   }
 

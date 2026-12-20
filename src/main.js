@@ -3,12 +3,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildHouse, roomAt, WALL_H, S } from './house.js?v=20261220122341';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220122341';
-import { createNav } from './nav.js?v=20261220122341';
-import { createBurglars } from './burglars.js?v=20261220122341';
-import { createKevin } from './kevin.js?v=20261220122341';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220122341';
+import { buildHouse, roomAt, WALL_H, S } from './house.js?v=20261220122707';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220122707';
+import { createNav } from './nav.js?v=20261220122707';
+import { createBurglars } from './burglars.js?v=20261220122707';
+import { createKevin } from './kevin.js?v=20261220122707';
+import { setupTouch } from './touch.js?v=20261220122707';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220122707';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -159,15 +160,17 @@ addEventListener('wheel', e => {
 }, { passive: true });
 
 function readInput(dt) {
-  const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const iy = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  // The touch joystick counts as the keys; pushed all the way it runs.
+  const sx = Math.abs(touch.x) > 0.2 ? touch.x : 0, sy = Math.abs(touch.y) > 0.2 ? -touch.y : 0;
+  const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(touch.x, touch.y) > 0.92;
+  const iy = THREE.MathUtils.clamp((keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + sy, -1, 1);
   if (camMode === 'top') {
     // Tank controls: left/right turn Kevin, up/down walk forward/backward.
-    const ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+    const ix = THREE.MathUtils.clamp((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + sx, -1, 1);
     return { turn: ix, move: iy, run };
   }
   // Fortnite-style: A/D step sideways, arrow keys turn the camera, mouse looks around.
-  const strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  const strafe = THREE.MathUtils.clamp((keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + sx, -1, 1);
   yaw -= ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * 2.4 * dt;
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   let dx = fx * iy - fz * strafe, dz = fz * iy + fx * strafe;
@@ -178,7 +181,21 @@ function readInput(dt) {
 
 // Mouse look with pointer lock (click the game to capture the mouse).
 canvas.addEventListener('click', () => {
-  if ((phase === 'prep' || phase === 'night') && !paused && camMode !== 'top') canvas.requestPointerLock?.();
+  if ((phase === 'prep' || phase === 'night') && !paused && camMode !== 'top' && !touch.active) canvas.requestPointerLock?.();
+});
+// Touch: joystick, drag to look and action buttons.
+const touch = setupTouch({
+  onLook(dx, dy) {
+    if (camMode === 'top' || paused) return;
+    yaw -= dx * 0.006;
+    pitch = THREE.MathUtils.clamp(pitch + dy * 0.004, camMode === 'first' ? -1.2 : -0.35, 1.2);
+  },
+  onButton(act) {
+    if (paused || (phase !== 'prep' && phase !== 'night')) return;
+    if (act === 'place') placeTrap();
+    else if (act === 'pickup') pickUpTrap();
+    else if (act === 'cam') setCamMode(CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % 3]);
+  },
 });
 addEventListener('mousemove', e => {
   if (document.pointerLockElement !== canvas) return;
@@ -362,7 +379,7 @@ function setPaused(p) {
   $('pause').hidden = !p;
   pauseAudio(p);
   if (p) document.exitPointerLock?.();
-  else if (camMode !== 'top') canvas.requestPointerLock?.();
+  else if (camMode !== 'top' && !touch.active) canvas.requestPointerLock?.();
 }
 
 function setMute(m) {
@@ -550,7 +567,7 @@ $('cam-btn').addEventListener('click', () => setCamMode(CAM_MODES[(CAM_MODES.ind
 // ---------- Labels that float above the house ----------
 const labelBox = $('labels');
 labelBox.innerHTML = SPOTS.map(s => `<div class="spot-label" data-id="${s.id}"><b>${s.label}</b><span>${s.fits}</span></div>`).join('') +
-  '<div class="press-e" id="press-e"><kbd>E</kbd> zetten</div>' +
+  '<div class="press-e" id="press-e"><kbd class="mouse-only">E</kbd> zetten</div>' +
   burglars.list.map(b => `<div class="tag"><p class="bubble"></p><b>${b.name}</b></div>`).join('');
 const tagEls = [...labelBox.querySelectorAll('.tag')];
 const spotEls = [...labelBox.querySelectorAll('.spot-label')];

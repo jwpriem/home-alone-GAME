@@ -38,7 +38,7 @@ export function buildHouse(scene) {
   const root = new THREE.Group();
   scene.add(root);
 
-  const addCollider = (cx, cz, w, d) => colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
+  const addCollider = (cx, cz, w, d, extra = {}) => colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, ...extra });
 
   // Place a box with its base on y. Returns the mesh.
   function block(w, h, d, color, x, y, z, { collide = false, parent = root, m } = {}) {
@@ -111,6 +111,7 @@ export function buildHouse(scene) {
   const frontDoorMat = mat(0x8c1c22, { roughness: 0.5 });
   const FACE = { '+x': 0, '-x': 1, '+z': 4, '-z': 5 };
   let frontDoor = null;
+  const doors = {};
 
   for (const w of WALLS) {
     const alongX = w.a[1] === w.b[1];
@@ -149,9 +150,10 @@ export function buildHouse(scene) {
       mesh.position.set(x, fullH / 2, z);
       mesh.castShadow = mesh.receiveShadow = true;
       root.add(mesh);
-      addCollider(x, z, alongX ? len : T, alongX ? T : len);
+      addCollider(x, z, alongX ? len : T, alongX ? T : len, p.kind === 'wall' ? {} : { door: p.kind });
       const entry = { mesh, alongX, fixed, min: p.s, max: p.e, fullH, h: fullH, door: p.kind !== 'wall' };
       if (p.kind === 'front') frontDoor = entry;
+      if (p.kind !== 'wall') doors[p.kind === 'front' ? 'front' : 'back'] = entry;
       walls.push(entry);
     }
 
@@ -328,7 +330,7 @@ export function buildHouse(scene) {
     lights.push({ light: l, base: i });
   });
 
-  return { colliders, walls, lights, twinkles };
+  return { colliders, walls, lights, twinkles, doors };
 }
 
 export function roomAt(x, z) {

@@ -22,13 +22,13 @@
   </section>
 
   <section class="panel" id="timer-panel">
-    <span class="label">Inbrekers komen over</span>
+    <span class="label" id="timer-label">Inbrekers komen over</span>
     <strong id="timer">03:00</strong>
   </section>
 
   <section class="panel" id="goal-panel">
     <h2>Opdracht</h2>
-    <p>Zet je vallen voordat de inbrekers er zijn.</p>
+    <p id="goal-text">Zet je vallen voordat de inbrekers er zijn.</p>
     <p class="sel"><b id="trap-name"></b><br><span id="trap-tip"></span></p>
     <p id="trap-howto"></p>
     <p id="trap-progress" class="muted"></p>
@@ -39,12 +39,18 @@
     <span><kbd>W</kbd><kbd>S</kbd>: vooruit en achteruit</span>
     <span><kbd>A</kbd><kbd>D</kbd>: draaien</span>
     <span><kbd>Shift</kbd>: rennen</span>
-    <span><kbd>1</kbd>–<kbd>5</kbd>: kies een val</span>
-    <span><kbd>E</kbd> of <kbd>spatie</kbd>: val zetten</span>
-    <span><kbd>Q</kbd>: val oppakken</span>
+    <span class="trapkeys"><kbd>1</kbd>–<kbd>5</kbd>: kies een val</span>
+    <span class="trapkeys"><kbd>E</kbd> of <kbd>spatie</kbd>: val zetten</span>
+    <span class="trapkeys"><kbd>Q</kbd>: val oppakken</span>
   </section>
 
   <div id="trap-bar"></div>
+
+  <section class="panel" id="noise-panel">
+    <span class="label">Lawaai</span>
+    <div class="meter"><div id="noise-fill"></div></div>
+    <span class="hint">Rennen maakt lawaai. Dan horen ze je!</span>
+  </section>
 
   <div id="toast" hidden></div>
 </div>
@@ -53,20 +59,18 @@
   <div class="card">
     <h1>Kevin's huis</h1>
     <p class="sub">Level 1 · De voorbereiding</p>
-    <p>Je familie is zonder jou op vakantie gegaan. Vanavond om negen uur komen twee inbrekers langs. Je hebt drie minuten om het huis vol vallen te zetten.</p>
+    <p>Je familie is zonder jou op vakantie gegaan. Vanavond om negen uur komen twee inbrekers langs. Je hebt drie minuten om het huis vol vallen te zetten. Daarna moet je twee minuten uit hun handen blijven tot de politie komt.</p>
     <button id="start-btn" type="button">Speel</button>
-    <p class="hint">Stap 2 van 4: de voorbereiding</p>
+    <p class="hint">Stap 3 van 4: de inbrekers komen</p>
   </div>
 </div>
 
-<div id="arrived" hidden>
+<div id="end" hidden>
   <div class="card">
-    <h1>21:00</h1>
-    <p class="sub">Daar zijn ze! Er stopt een busje voor de deur.</p>
-    <p>Dit heb je klaargezet:</p>
+    <h1 id="end-title"></h1>
+    <p class="sub" id="end-sub"></p>
     <ul id="summary"></ul>
-    <p class="hint">In stap 3 komen de inbrekers echt binnen.</p>
-    <button id="again-btn" type="button">Opnieuw voorbereiden</button>
+    <button id="again-btn" type="button">Opnieuw spelen</button>
   </div>
 </div>
 

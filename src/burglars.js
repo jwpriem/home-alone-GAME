@@ -1,0 +1,247 @@
+// Harry and Marv: the two burglars. They break in, search the house, chase Kevin
+// when they see or hear him, and fall for his traps.
+import * as THREE from 'three';
+
+const STUN = {
+  cars: { time: 3, anim: 'fall', say: ['Whoaaa!', 'Autootjes?!'] },
+  balls: { time: 3, anim: 'hop', say: ['AUW! Mijn voeten!', 'Au au au!'] },
+  ice: { time: 3.5, anim: 'fall', say: ['Iiiiijs!', 'Glad!'] },
+  torch: { time: 4.5, anim: 'burn', say: ['HEET HEET HEET!', 'Mijn hoofd!'] },
+  paint: { time: 4.5, anim: 'fall', say: ['BONK!', 'Verfblik?!'] },
+};
+
+function buildModel(o) {
+  const g = new THREE.Group();
+  const m = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 });
+  const skin = m(0xe9b894), coat = m(o.coat), pants = m(o.pants), boot = m(0x1d1612);
+  const part = (geo, mat, x, y, z, parent = g) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  const limb = (x, y, w, h, d, mat, end, endMat) => {
+    const p = new THREE.Group();
+    p.position.set(x, y, 0);
+    g.add(p);
+    part(new THREE.BoxGeometry(w, h, d), mat, 0, -h / 2, 0, p);
+    if (end) part(new THREE.BoxGeometry(...end), endMat, 0, -h - end[1] / 2 + 0.02, end[2] / 2 - d / 2, p);
+    return p;
+  };
+  const legL = limb(-0.12, 0.62, 0.17, 0.56, 0.19, pants, [0.19, 0.1, 0.3], boot);
+  const legR = limb(0.12, 0.62, 0.17, 0.56, 0.19, pants, [0.19, 0.1, 0.3], boot);
+  part(new THREE.BoxGeometry(0.56, 0.68, 0.32), coat, 0, 0.98, 0); // coat
+  part(new THREE.BoxGeometry(0.58, 0.12, 0.34), m(o.scarf), 0, 1.3, 0); // scarf
+  const armL = limb(-0.36, 1.28, 0.15, 0.58, 0.16, coat, [0.13, 0.12, 0.14], m(0x2a2a2a));
+  const armR = limb(0.36, 1.28, 0.15, 0.58, 0.16, coat, [0.13, 0.12, 0.14], m(0x2a2a2a));
+  const head = new THREE.Group();
+  head.position.y = 1.56;
+  g.add(head);
+  part(new THREE.SphereGeometry(0.22, 16, 12), skin, 0, 0, 0, head);
+  part(new THREE.SphereGeometry(0.06, 8, 6), skin, 0, -0.01, 0.21, head); // nose
+  part(new THREE.SphereGeometry(0.028, 8, 6), m(0x111111), -0.08, 0.05, 0.19, head);
+  part(new THREE.SphereGeometry(0.028, 8, 6), m(0x111111), 0.08, 0.05, 0.19, head);
+  if (o.hat) {
+    part(new THREE.CylinderGeometry(0.2, 0.23, 0.2, 16), m(o.hat), 0, 0.15, -0.01, head);
+    part(new THREE.SphereGeometry(0.06, 8, 6), m(o.hat), 0, 0.28, -0.01, head);
+  } else {
+    const hair = part(new THREE.SphereGeometry(0.235, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), m(0x4a2c1a), 0, 0.03, -0.03, head);
+    hair.rotation.x = -0.3;
+  }
+  if (o.crowbar) {
+    const bar = part(new THREE.CylinderGeometry(0.025, 0.025, 0.8, 6), m(0x3a3f47), 0, -0.6, 0.1, armR);
+    bar.rotation.x = 0.3;
+  }
+  // flame for the blowtorch gag, hidden until needed
+  const flame = part(new THREE.ConeGeometry(0.16, 0.45, 10), new THREE.MeshBasicMaterial({ color: 0xff7a1a }), 0, 0.38, 0, head);
+  flame.visible = false;
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.25 }));
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.y = 0.02;
+  g.add(blob);
+  const body = new THREE.Group(); // wrapper so we can tip him over
+  body.add(g);
+  body.scale.setScalar(o.scale);
+  return { body, g, legL, legR, armL, armR, head, flame };
+}
+
+export function createBurglars(scene, nav, doors) {
+  const defs = [
+    { name: 'Harry', coat: 0x4a3626, pants: 0x2b2b33, scarf: 0x7a2a2a, hat: 0x1f1f22, scale: 1.0, door: 'front', out: { x: 9.3, z: 17 }, in: { x: 9.3, z: 12.6 }, delay: 0, chase: 3.3, lines: ['Daar is ie!', 'Hé, jochie!'] },
+    { name: 'Marv', coat: 0x5a5236, pants: 0x3a3226, scarf: 0x2f4a3a, scale: 1.12, crowbar: true, door: 'back', out: { x: 16.6, z: -3 }, in: { x: 16.6, z: 1.4 }, delay: 3, chase: 3.5, lines: ['Ik zie je!', 'Kom hier, knul!'] },
+  ];
+  const list = defs.map(d => {
+    const model = buildModel(d);
+    scene.add(model.body);
+    model.body.visible = false;
+    return { ...d, ...model, x: d.out.x, z: d.out.z, facing: 0, state: 'waiting', wait: d.delay, path: [], replan: 0, phase: 0, bubble: '', bubbleT: 0, stunT: 0, stunKind: null, lastSeen: null, memory: 0, hits: 0 };
+  });
+
+  const say = (b, text, t = 2) => { b.bubble = text; b.bubbleT = t; };
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+
+  function moveTowards(b, tx, tz, speed, dt) {
+    const dx = tx - b.x, dz = tz - b.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.05) return true;
+    const step = Math.min(d, speed * dt);
+    b.x += dx / d * step;
+    b.z += dz / d * step;
+    let diff = Math.atan2(dx, dz) - b.facing;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    b.facing += diff * Math.min(1, dt * 10);
+    b.phase += dt * speed * 3.2;
+    return step >= d - 0.001;
+  }
+
+  function followPath(b, speed, dt) {
+    if (!b.path.length) return true;
+    const p = b.path[0];
+    if (moveTowards(b, p.x, p.z, speed, dt)) b.path.shift();
+    return !b.path.length;
+  }
+
+  function canSee(b, k) {
+    const dx = k.x - b.x, dz = k.z - b.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 7.5) return false;
+    let a = Math.atan2(dx, dz) - b.facing;
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    if (d > 1.8 && Math.abs(a) > 1.1) return false;
+    return nav.clear(b.x, b.z, k.x, k.z);
+  }
+
+  function stun(b, kind) {
+    const s = STUN[kind];
+    b.state = 'stunned';
+    b.stunT = s.time;
+    b.stunKind = kind;
+    b.path = [];
+    b.hits++;
+    say(b, pick(s.say), 2.2);
+  }
+
+  // ctx: { kevin, noise, traps, onTrap(b, trap), onCatch(b) }
+  function update(dt, t, ctx) {
+    const k = ctx.kevin;
+    for (const b of list) {
+      if (b.bubbleT > 0 && (b.bubbleT -= dt) <= 0) b.bubble = '';
+      let walking = false;
+
+      if (b.state === 'waiting') {
+        if ((b.wait -= dt) <= 0) { b.state = 'enter'; b.body.visible = true; say(b, b.name === 'Harry' ? 'Hier woont een rijke familie...' : 'Achterdeur, Harry!', 2.5); }
+      } else if (b.state === 'enter') {
+        walking = true;
+        const door = doors[b.door];
+        if (door.mesh.visible && Math.hypot(b.x - b.in.x, b.z - b.in.z) < 2.6) {
+          door.mesh.visible = false; // door is forced open
+          if (door.deco) { door.deco.visible = false; door.deco = null; }
+        }
+        if (moveTowards(b, b.in.x, b.in.z, 2.2, dt)) b.state = 'search';
+      } else if (b.state === 'stunned') {
+        b.stunT -= dt;
+        if (b.stunT <= 0) {
+          b.state = 'search';
+          b.flame.visible = false;
+          say(b, b.name === 'Harry' ? 'Nu ben je echt de klos!' : 'Grrr...', 1.6);
+        }
+      } else {
+        // Look and listen for Kevin.
+        if (canSee(b, k)) {
+          if (b.state !== 'chase') say(b, pick(b.lines), 1.8);
+          b.state = 'chase';
+          b.lastSeen = { x: k.x, z: k.z };
+          b.memory = 3;
+        } else if (ctx.noise > 60 && b.state !== 'chase' && Math.hypot(k.x - b.x, k.z - b.z) < 14) {
+          if (b.state !== 'listen') { say(b, 'Wat was dat?', 1.6); b.path = []; }
+          b.state = 'listen';
+          b.lastSeen = { x: k.x, z: k.z };
+        }
+
+        if (b.state === 'chase') {
+          b.memory -= dt;
+          walking = true;
+          if (nav.clear(b.x, b.z, b.lastSeen.x, b.lastSeen.z)) {
+            b.path = [b.lastSeen];
+          } else if ((b.replan -= dt) <= 0) {
+            b.path = nav.path(b.x, b.z, b.lastSeen.x, b.lastSeen.z);
+            b.replan = 0.4;
+          }
+          const arrived = followPath(b, b.chase, dt);
+          if (arrived && b.memory <= 0) { b.state = 'search'; say(b, 'Waar is ie heen?', 1.6); }
+        } else if (b.state === 'listen') {
+          walking = true;
+          if (!b.path.length) b.path = nav.path(b.x, b.z, b.lastSeen.x, b.lastSeen.z);
+          if (followPath(b, 2.8, dt)) { b.state = 'search'; b.path = []; }
+        } else if (b.state === 'look') {
+          b.stunT -= dt;
+          b.facing += dt * 1.5 * Math.sin(t * 1.3);
+          if (b.stunT <= 0) b.state = 'search';
+        } else { // search: walk to random places in the house
+          walking = true;
+          if (!b.path.length) {
+            const p = nav.randomPoint();
+            b.path = nav.path(b.x, b.z, p.x, p.z);
+          }
+          if (followPath(b, 2.0, dt)) { b.state = 'look'; b.stunT = 1 + Math.random() * 1.5; }
+        }
+
+        if (Math.hypot(k.x - b.x, k.z - b.z) < 0.7) ctx.onCatch(b);
+      }
+
+      // Traps under his feet.
+      if (b.state !== 'waiting' && b.state !== 'stunned') {
+        for (const p of [...ctx.traps.placed]) {
+          const reach = p.type === 'torch' ? 1.1 : p.type === 'paint' ? 0.8 : 0.55;
+          if (Math.hypot(p.x - b.x, p.z - b.z) < reach) {
+            stun(b, p.type);
+            ctx.onTrap(b, p);
+            break;
+          }
+        }
+      }
+
+      animate(b, walking && b.state !== 'look', dt, t);
+    }
+  }
+
+  function animate(b, walking, dt, t) {
+    const swing = walking ? Math.sin(b.phase) * 0.6 : 0;
+    b.legL.rotation.x = swing;
+    b.legR.rotation.x = -swing;
+    b.armL.rotation.x = -swing * 0.8;
+    b.armR.rotation.x = swing * 0.8;
+    let tip = 0, lift = 0;
+    if (b.state === 'stunned') {
+      const s = STUN[b.stunKind];
+      const done = s.time - b.stunT; // seconds since the trap
+      if (s.anim === 'fall') {
+        const down = Math.min(1, done * 4) * Math.min(1, b.stunT * 1.5);
+        tip = -Math.PI / 2 * down;
+        lift = 0.25 * down;
+      } else if (s.anim === 'hop') {
+        lift = Math.abs(Math.sin(t * 9)) * 0.35;
+        b.legL.rotation.x = -1.2;
+        b.armL.rotation.x = b.armR.rotation.x = -2.6 + Math.sin(t * 12) * 0.3;
+      } else if (s.anim === 'burn') {
+        b.flame.visible = true;
+        b.flame.scale.setScalar(0.8 + Math.sin(t * 30) * 0.25);
+        b.facing += dt * 7; // runs around in circles
+        b.armL.rotation.x = b.armR.rotation.x = -2.8;
+        b.legL.rotation.x = Math.sin(t * 18) * 0.8;
+        b.legR.rotation.x = -Math.sin(t * 18) * 0.8;
+      }
+    }
+    b.body.position.set(b.x, lift + (walking ? Math.abs(Math.sin(b.phase)) * 0.05 : 0), b.z);
+    b.body.rotation.set(0, b.facing, 0);
+    b.g.rotation.x = tip;
+  }
+
+  function reset() {
+    list.forEach(b => Object.assign(b, { x: b.out.x, z: b.out.z, facing: 0, state: 'waiting', wait: b.delay, path: [], bubble: '', bubbleT: 0, hits: 0, stunT: 0 }));
+    list.forEach(b => { b.body.visible = false; b.flame.visible = false; b.g.rotation.x = 0; });
+  }
+
+  return { list, update, reset };
+}

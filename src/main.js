@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { buildHouse, roomAt } from './house.js';
 import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js';
+import { createNav } from './nav.js';
+import { createBurglars } from './burglars.js';
 import { createKevin } from './kevin.js';
 
 // ---------- Renderer, scene, camera ----------
@@ -63,7 +65,12 @@ scene.add(snowflakes);
 // ---------- Game state ----------
 const PREP_TIME = 180; // seconds until the burglars arrive
 const traps = createTrapManager(scene, house.colliders);
-let phase = 'title'; // title -> prep -> arrived
+let phase = 'title'; // title -> prep -> night -> won | lost
+const NIGHT_TIME = 120; // seconds until the police arrive
+const nav = createNav(house.colliders);
+const burglars = createBurglars(scene, nav, house.doors);
+let noise = 0;
+const hits = [];
 let timeLeft = PREP_TIME;
 let selected = TRAPS[0].id;
 
@@ -165,11 +172,11 @@ function updateRoom() {
 
 const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function updateTimer(dt) {
-  if (phase !== 'prep') return;
+  if (phase !== 'prep' && phase !== 'night') return;
   timeLeft = Math.max(0, timeLeft - dt);
   $('timer').textContent = fmt(Math.ceil(timeLeft));
-  $('timer-panel').classList.toggle('hurry', timeLeft < 30);
-  if (timeLeft <= 0) arrive();
+  $('timer-panel').classList.toggle('hurry', phase === 'prep' && timeLeft < 30);
+  if (timeLeft <= 0) phase === 'prep' ? arrive() : end(true);
 }
 
 function start() {
@@ -180,38 +187,60 @@ function start() {
   refreshTraps();
 }
 
+// The burglars arrive: the night phase starts.
 function arrive() {
-  phase = 'arrived';
-  keys.clear();
-  const counts = TRAPS.map(t => ({ t, n: traps.placed.filter(p => p.type === t.id).length })).filter(c => c.n);
-  $('summary').innerHTML = counts.length
-    ? counts.map(c => `<li>${ICONS[c.t.id]}<span>${c.t.name}</span><b>×${c.n}</b></li>`).join('')
-    : '<li class="none">Je hebt geen enkele val gezet. Oei.</li>';
-  $('hud').hidden = true;
-  $('arrived').hidden = false;
+  phase = 'night';
+  timeLeft = NIGHT_TIME;
+  document.body.classList.add('night');
+  $('timer-label').textContent = 'Politie komt over';
+  $('goal-text').textContent = 'Blijf uit handen van Harry en Marv tot de politie er is. Lok ze in je vallen!';
+  toast('21:00. Daar zijn ze!');
 }
 
-function restart() {
-  while (traps.placed.length) {
-    const p = traps.placed[0];
-    traps.pickUp(p.x, p.z);
-  }
-  Object.assign(kevin.state, { x: 9.3, z: 12.6, facing: Math.PI });
-  timeLeft = PREP_TIME;
-  selected = TRAPS[0].id;
-  $('arrived').hidden = true;
-  phase = 'title';
-  start();
+function end(won) {
+  phase = won ? 'won' : 'lost';
+  keys.clear();
+  $('end-title').textContent = won ? 'Gered!' : 'Gepakt!';
+  $('end-sub').textContent = won
+    ? 'De politie is er. Harry en Marv worden afgevoerd.'
+    : 'Oei, de inbrekers hebben je te pakken. Probeer het nog eens!';
+  $('summary').innerHTML = hits.length
+    ? hits.map(h => `<li>${ICONS[h.type]}<span>${h.who} trapte in: ${TRAPS.find(t => t.id === h.type).name.toLowerCase()}</span></li>`).join('')
+    : '<li class="none">Niemand is in een val gelopen.</li>';
+  $('hud').hidden = true;
+  $('end').hidden = false;
+}
+
+function updateNight(dt, t, input) {
+  if (phase !== 'night') return;
+  const moving = input.move !== 0;
+  noise += (moving ? (input.run ? 45 : 6) : -30) * dt;
+  noise = Math.min(100, Math.max(0, noise));
+  $('noise-fill').style.width = noise + '%';
+  $('noise-panel').classList.toggle('loud', noise > 60);
+  burglars.update(dt, t, {
+    kevin: kevin.state,
+    noise,
+    traps,
+    onTrap(b, p) {
+      traps.consume(p);
+      hits.push({ who: b.name, type: p.type });
+      toast(`${b.name} trapt in de val!`, true);
+    },
+    onCatch() { end(false); },
+  });
 }
 
 $('start-btn').addEventListener('click', start);
 $('ready-btn').addEventListener('click', () => phase === 'prep' && arrive());
-$('again-btn').addEventListener('click', restart);
+$('again-btn').addEventListener('click', () => location.reload());
 
 // ---------- Labels that float above the house ----------
 const labelBox = $('labels');
 labelBox.innerHTML = SPOTS.map(s => `<div class="spot-label" data-id="${s.id}"><b>${s.label}</b><span>${s.fits}</span></div>`).join('') +
-  '<div class="press-e" id="press-e"><kbd>E</kbd> zetten</div>';
+  '<div class="press-e" id="press-e"><kbd>E</kbd> zetten</div>' +
+  burglars.list.map(b => `<div class="tag"><p class="bubble"></p><b>${b.name}</b></div>`).join('');
+const tagEls = [...labelBox.querySelectorAll('.tag')];
 const spotEls = [...labelBox.querySelectorAll('.spot-label')];
 const v3 = new THREE.Vector3();
 let lastHint = null;
@@ -220,8 +249,20 @@ function toScreen(x, y, z, el) {
   el.style.transform = `translate(-50%, -100%) translate(${(v3.x + 1) / 2 * innerWidth}px, ${(1 - v3.y) / 2 * innerHeight}px)`;
 }
 function updateLabels(ok) {
-  labelBox.hidden = phase !== 'prep';
+  labelBox.hidden = phase !== 'prep' && phase !== 'night';
   if (labelBox.hidden) return;
+  labelBox.classList.toggle('night', phase === 'night');
+  burglars.list.forEach((b, i) => {
+    const el = tagEls[i];
+    el.hidden = !b.body.visible;
+    if (el.hidden) return;
+    const bub = el.firstChild;
+    if (bub.textContent !== b.bubble) bub.textContent = b.bubble;
+    bub.hidden = !b.bubble;
+    el.classList.toggle('chase', b.state === 'chase');
+    toScreen(b.x, 2.3 * b.scale, b.z, el);
+  });
+  if (phase === 'night') return;
   const def = TRAPS.find(t => t.id === selected);
   spotEls.forEach((el, i) => {
     const s = SPOTS[i];
@@ -258,7 +299,9 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
-  kevin.update(dt, phase === 'prep' ? readInput() : { turn: 0, move: 0 }, house.colliders);
+  const input = phase === 'prep' || phase === 'night' ? readInput() : { turn: 0, move: 0 };
+  kevin.update(dt, input, house.colliders);
+  updateNight(dt, t, input);
   updateRoom();
   updateTimer(dt);
   const hint = traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep');
@@ -290,4 +333,4 @@ function frame() {
 requestAnimationFrame(frame);
 
 // Handy for testing in the browser console.
-window.game = { kevin, house, traps, start, arrive, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };
+window.game = { kevin, house, traps, burglars, nav, start, arrive, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };

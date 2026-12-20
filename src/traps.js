@@ -222,8 +222,14 @@ export function createTrapManager(scene, colliders) {
     return { text: `De ring is rood: ${g.why.toLowerCase()} Loop naar een open stuk vloer.`, ok: false };
   }
 
+  // A trap that went off disappears.
+  function consume(p) {
+    scene.remove(p.mesh);
+    placed.splice(placed.indexOf(p), 1);
+  }
+
   const save = () => placed.map(({ type, x, z, spot }) => ({ type, x, z, spot }));
   const load = list => (list || []).forEach(p => TRAPS.some(t => t.id === p.type) && stock[p.type] > 0 && add({ ...p }));
 
-  return { placed, stock, place, pickUp, update, target, save, load, spotTaken };
+  return { placed, stock, place, pickUp, update, target, save, load, spotTaken, consume };
 }

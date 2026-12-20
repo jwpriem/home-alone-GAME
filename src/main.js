@@ -3,14 +3,15 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVEL } from './level.js?v=20261220145550';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220145550';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220145550';
-import { createNav } from './nav.js?v=20261220145550';
-import { createBurglars } from './burglars.js?v=20261220145550';
-import { createKevin } from './kevin.js?v=20261220145550';
-import { setupTouch } from './touch.js?v=20261220145550';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220145550';
+import { LEVEL } from './level.js?v=20261220150803';
+import * as account from './account.js?v=20261220150803';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220150803';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220150803';
+import { createNav } from './nav.js?v=20261220150803';
+import { createBurglars } from './burglars.js?v=20261220150803';
+import { createKevin } from './kevin.js?v=20261220150803';
+import { setupTouch } from './touch.js?v=20261220150803';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220150803';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -139,6 +140,7 @@ let selected = TRAPS[0].id;
 // ---------- Input ----------
 const keys = new Set();
 addEventListener('keydown', e => {
+  if (e.target.closest?.('input, textarea')) return;
   keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
@@ -340,7 +342,7 @@ function updateTimer(dt) {
 }
 
 function start() {
-  if (phase !== 'title') return;
+  if (phase !== 'title' || !$('auth').hidden || LEVEL > account.state.maxLevel) return;
   initAudio();
   setMusic('calm');
   phase = 'prep';
@@ -391,6 +393,15 @@ function end(won, why) {
   setTension(0);
   $('danger').style.opacity = 0;
   if (won) { sfx.siren(); setTimeout(sfx.win, 900); startPolice(); } else sfx.lose();
+  $('next-btn').hidden = !(won && LEVEL === 1);
+  $('saved-msg').hidden = true;
+  if (won && LEVEL === 1) account.levelWon(1).then(opened => {
+    if (!opened) return;
+    $('saved-msg').textContent = account.state.user
+      ? 'Level 2 is vrijgespeeld en bewaard in je account!'
+      : 'Level 2 is vrijgespeeld! Log in op het startscherm om dit te bewaren.';
+    $('saved-msg').hidden = false;
+  });
   const stars = won ? 1 + (hits.length >= (LEVEL === 2 ? 4 : 2)) + (hits.length >= (LEVEL === 2 ? 6 : 4)) : hits.length >= 3 ? 1 : 0;
   $('stars').innerHTML = [0, 1, 2].map(i => STAR(i < stars)).join('');
   $('end-title').textContent = won ? (LEVEL === 2 ? 'Gevangen!' : 'Gered!') : why === 'time' ? 'Te laat!' : 'Gepakt!';
@@ -724,7 +735,78 @@ function updatePolice(dt, t) {
 }
 
 // The start screen: pick a level (it reloads the page with ?level=...).
-for (const a of document.querySelectorAll('.levels a')) {
+// Accounts: who is logged in, and which levels are open.
+function refreshAccount() {
+  const st = account.state;
+  $('account-text').textContent = st.user ? `Ingelogd als ${st.user.name || st.user.email}.` : 'Je speelt als gast.';
+  $('account-btn').textContent = st.user ? 'Uitloggen' : 'Inloggen of registreren';
+  for (const a of document.querySelectorAll('#start .levels a')) {
+    const locked = Number(a.dataset.level) > st.maxLevel;
+    a.classList.toggle('locked', locked);
+    a.textContent = a.textContent.replace(/^🔒 /, '');
+    if (locked) a.textContent = '🔒 ' + a.textContent;
+  }
+  const blocked = LEVEL > st.maxLevel;
+  $('start-btn').hidden = blocked;
+  $('locked-msg').hidden = !blocked;
+}
+document.querySelector('#start .levels').addEventListener('click', e => {
+  const a = e.target.closest('a');
+  if (a?.classList.contains('locked')) { e.preventDefault(); $('locked-msg').hidden = false; }
+});
+refreshAccount();
+account.init().then(refreshAccount);
+
+let authTab = 'in';
+function setAuthTab(tab) {
+  authTab = tab;
+  for (const a of document.querySelectorAll('.auth-tabs a')) a.classList.toggle('on', a.dataset.tab === tab);
+  $('auth-title').textContent = tab === 'up' ? 'Registreren' : 'Inloggen';
+  $('auth-submit').textContent = tab === 'up' ? 'Account maken' : 'Inloggen';
+  document.querySelector('#auth .up-only').hidden = tab !== 'up';
+  $('auth-pass').autocomplete = tab === 'up' ? 'new-password' : 'current-password';
+  $('auth-error').hidden = true;
+}
+for (const a of document.querySelectorAll('.auth-tabs a')) a.addEventListener('click', e => { e.preventDefault(); setAuthTab(a.dataset.tab); });
+$('account-btn').addEventListener('click', async () => {
+  if (account.state.user) {
+    await account.signOut();
+    refreshAccount();
+    return;
+  }
+  setAuthTab('in');
+  $('auth').hidden = false;
+  $('auth-email').focus();
+});
+$('auth-close').addEventListener('click', () => { $('auth').hidden = true; });
+$('auth-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('auth-name').value.trim(), email = $('auth-email').value.trim(), pass = $('auth-pass').value;
+  const fail = m => { $('auth-error').textContent = m; $('auth-error').hidden = false; };
+  if (authTab === 'up' && !name) return fail('Vul je naam in.');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('Vul een geldig e-mailadres in.');
+  if (pass.length < 8) return fail('Het wachtwoord moet minstens 8 tekens hebben.');
+  $('auth-submit').disabled = true;
+  $('auth-error').hidden = true;
+  try {
+    if (authTab === 'up') await account.signUp(name, email, pass);
+    else await account.signIn(email, pass);
+    $('auth').hidden = true;
+    $('auth-pass').value = '';
+    refreshAccount();
+  } catch (err) {
+    fail(err.message || 'Dat lukte niet. Probeer het nog eens.');
+  } finally {
+    $('auth-submit').disabled = false;
+  }
+});
+$('next-btn').addEventListener('click', () => {
+  const q = new URLSearchParams(location.search);
+  q.set('level', '2');
+  location.search = '?' + q;
+});
+
+for (const a of document.querySelectorAll('#start .levels a')) {
   a.classList.toggle('on', Number(a.dataset.level) === LEVEL);
   const q = new URLSearchParams(location.search);
   q.set('level', a.dataset.level);

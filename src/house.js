@@ -141,7 +141,8 @@ export function buildHouse(scene, quality = 'high') {
   const streetLamp = (x, z) => {
     cyl(0.06, 0.08, 3, lampPost, x, 0, z);
     mesh(new THREE.SphereGeometry(0.2, 16, 10), glow(0xffd58a, 4), x, 3.1, z, root, false);
-    pointLight(0xffc27a, 10, x, 2.9, z, { distance: 9, outside: true });
+    // no real light: the glowing bulb and the moon are enough out here, and
+    // every point light costs time on every pixel
   };
   streetLamp(7.6, 23.6);
   streetLamp(19, 23.6);
@@ -389,7 +390,7 @@ export function buildHouse(scene, quality = 'high') {
   cyl(0.025, 0.025, 1.45, M.brass, 6.5, 0.04, 5.6);
   mesh(new THREE.CylinderGeometry(0.18, 0.3, 0.35, 16, 1, true), M.lampShade, 6.5, 1.6, 5.6, root, false);
   addCollider(6.5, 5.6, 0.4, 0.4);
-  pointLight(0xffc27a, 6, 6.5, 1.55, 5.6, { distance: 8 });
+  pointLight(0xffc27a, 6, 6.5, 1.55, 5.6, { distance: 8, outside: true });
 
   // ---------- Den ----------
   // Bookshelf on the west wall with books of different sizes and muted colours.
@@ -469,7 +470,7 @@ export function buildHouse(scene, quality = 'high') {
   cyl(0.06, 0.08, 0.3, M.brass, 0, 0.85, 0.22, con);
   mesh(new THREE.CylinderGeometry(0.1, 0.16, 0.2, 14, 1, true), M.lampShade, 0, 1.25, 0.22, con, false);
   addCollider(7.42, 13.0, 0.45, 0.95);
-  pointLight(0xffc98a, 5, 7.6, 1.3, 13.2, { distance: 7 });
+  pointLight(0xffc98a, 5, 7.6, 1.3, 13.2, { distance: 7, outside: true });
   cyl(0.15, 0.18, 0.04, M.darkWood, 7.4, 0, 6.0);
   cyl(0.03, 0.03, 1.8, M.darkWood, 7.4, 0.04, 6.0);
   rbox(0.4, 0.75, 0.22, 0.08, M.navy, 7.45, 0.95, 6.0);

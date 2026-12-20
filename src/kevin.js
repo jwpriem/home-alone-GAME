@@ -34,7 +34,7 @@ export function createKevin(scene) {
   const part = (geo, mat, x, y, z, parent = g) => {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
-    mesh.castShadow = true;
+    mesh.castShadow = false; // blob shadow instead: keeps the shadow maps static
     parent.add(mesh);
     return mesh;
   };

@@ -36,13 +36,15 @@ let yaw = Math.PI, pitch = 0.34; // yaw: direction the camera looks, same conven
 // 2 = sharp + bloom + live shadows, 1 = lighter, 0 = for slow laptops.
 // The game starts high and steps down by itself when the frame rate drops.
 const QUALITY = [
-  { ratio: 1, bloom: false, shadowEvery: 4, pointShadows: false, msaa: 0 },
-  { ratio: 1, bloom: true, shadowEvery: 2, pointShadows: false, msaa: 2 },
-  { ratio: Math.min(devicePixelRatio, 1.5), bloom: true, shadowEvery: 1, pointShadows: true, msaa: 4 },
+  { ratio: 0.8, bloom: false, shadowEvery: 4, pointShadows: false, msaa: 0 },
+  { ratio: 1, bloom: true, shadowEvery: 3, pointShadows: false, msaa: 2 },
+  { ratio: Math.min(devicePixelRatio, 1.5), bloom: true, shadowEvery: 2, pointShadows: true, msaa: 4 },
 ];
 const forced = new URLSearchParams(location.search).get('q');
 let tier = forced != null ? THREE.MathUtils.clamp(Number(forced) | 0, 0, 2) : 2;
 renderer.shadowMap.autoUpdate = false;
+let shadowDirty = true;
+const shadowsDirty = () => { shadowDirty = true; };
 
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 const renderPass = new RenderPass(scene, camera);
@@ -52,18 +54,9 @@ composer.addPass(renderPass);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
-function resize() {
-  const w = innerWidth, h = innerHeight;
-  const q = QUALITY[tier];
-  renderer.setPixelRatio(q.ratio);
-  renderer.setSize(w, h, false);
-  composer.setPixelRatio(q.ratio);
-  composer.setSize(w, h);
-  composer.renderTarget1.samples = composer.renderTarget2.samples = q.msaa;
-  // bloom at half resolution is cheaper and looks just as soft
-  bloom.setSize(Math.round(w * q.ratio / 2), Math.round(h * q.ratio / 2));
-  bloom.enabled = q.bloom;
-  const a = w / h;
+// Only the camera, no buffers: cheap enough to call every frame while zooming.
+function fitCameras() {
+  const a = innerWidth / innerHeight;
   camera.left = -viewSize * a / 2;
   camera.right = viewSize * a / 2;
   camera.top = viewSize / 2;
@@ -71,6 +64,22 @@ function resize() {
   camera.updateProjectionMatrix();
   pcam.aspect = a;
   pcam.updateProjectionMatrix();
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  const q = QUALITY[tier];
+  renderer.setPixelRatio(q.ratio);
+  renderer.setSize(w, h, false);
+  if (composer.renderTarget1.samples !== q.msaa) {
+    composer.renderTarget1.samples = composer.renderTarget2.samples = q.msaa;
+    composer.renderTarget1.dispose(); composer.renderTarget2.dispose();
+  }
+  composer.setPixelRatio(q.ratio);
+  composer.setSize(w, h);
+  // bloom at half resolution is cheaper and looks just as soft
+  bloom.setSize(Math.round(w * q.ratio / 2), Math.round(h * q.ratio / 2));
+  bloom.enabled = q.bloom;
+  fitCameras();
 }
 addEventListener('resize', resize);
 resize();
@@ -146,7 +155,7 @@ addEventListener('wheel', e => {
   if (phase === 'title') return;
   zoomed = true;
   viewSize = THREE.MathUtils.clamp(viewSize + Math.sign(e.deltaY) * 1.2, 8, 24);
-  resize();
+  fitCameras();
 }, { passive: true });
 
 function readInput(dt) {
@@ -225,6 +234,7 @@ function select(id) {
 }
 
 function refreshTraps() {
+  shadowDirty = true;
   for (const b of $('trap-bar').children) {
     const left = traps.stock[b.dataset.id];
     b.classList.toggle('on', b.dataset.id === selected);
@@ -402,6 +412,7 @@ function updateNight(dt, t, input) {
     },
     onSpot() { sfx.spotted(); },
     onCatch() { if (phase === 'night') end(false); },
+    shadowsDirty,
   });
   // Danger: how close is a burglar who is after Kevin?
   let danger = 0;
@@ -563,7 +574,10 @@ function updateWalls(dt) {
     const inFront = w.alongX ? w.fixed > z + 0.3 : w.fixed > x + 0.3;
     // on the title screen the whole house is a dollhouse with low walls
     const target = phase === 'title' ? Math.min(w.fullH, 1.1) : camMode !== 'top' ? w.fullH : inFront ? LOW : w.fullH;
+    const before = w.h;
     w.h += (target - w.h) * Math.min(1, dt * 8);
+    if (Math.abs(w.h - target) < 0.005) w.h = target;
+    if (w.h !== before) shadowDirty = true;
     w.mesh.scale.y = w.h / WALL_H;
     if (w.deco) w.deco.visible = w.h > 1.8;
   }
@@ -644,7 +658,7 @@ function applyTier() {
   for (const l of house.lights) if (l.light.userData.shadow) l.light.castShadow = q.pointShadows;
   // the far street lamps are the first to go on slow machines
   for (const l of house.lights) if (l.light.userData.minor) l.light.visible = tier > 0;
-  renderer.shadowMap.needsUpdate = true;
+  shadowDirty = true;
   resize();
 }
 function watchFps() {
@@ -679,7 +693,7 @@ function frame() {
   if (title || camMode === 'top') {
     cam = camera;
     const want = title ? 19 : 13;
-    if (Math.abs(viewSize - want) > 0.01 && !zoomed) { viewSize += (want - viewSize) * Math.min(1, rawDt * 2); resize(); }
+    if (Math.abs(viewSize - want) > 0.01 && !zoomed) { viewSize += (want - viewSize) * Math.min(1, rawDt * 2); fitCameras(); }
     const focus = title ? new THREE.Vector3(10, 0, 7) : new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z);
     camTarget.lerp(focus, Math.min(1, rawDt * (title ? 1 : 5)));
     const ang = Math.PI / 4 + (title ? Math.sin(t * 0.12) * 0.35 : 0);
@@ -729,9 +743,11 @@ function frame() {
     f.m.scale.set(1 - (k - 1) * 0.5, k, 1 - (k - 1) * 0.5);
   }
 
-  // Shadows only change when someone moves; refresh them every frame on
-  // high quality and every few frames on lower tiers.
-  if (frameNo++ % QUALITY[tier].shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+  // Shadows are static (characters use soft blob shadows), so the shadow maps
+  // are only redrawn when something that casts one changes: a wall sinking,
+  // a door opening or a trap being placed.
+  if (shadowDirty && frameNo % QUALITY[tier].shadowEvery === 0) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
+  frameNo++;
   renderPass.camera = cam;
   if (QUALITY[tier].bloom) composer.render(); else renderer.render(scene, cam);
   watchFps();
@@ -741,4 +757,9 @@ requestAnimationFrame(frame);
 
 // Handy for testing in the browser console.
 applyTier();
+// Compile every shader up front (burglars included, though still hidden), so
+// the game does not hitch the first time something new appears on screen.
+for (const b of burglars.list) b.body.visible = true;
+renderer.compile(scene, pcam);
+for (const b of burglars.list) b.body.visible = false;
 window.game = { get tier() { return tier; }, set tier(v) { tier = v; applyTier(); }, renderer, setCamMode, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, kevin, house, traps, burglars, nav, start, arrive, end, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };

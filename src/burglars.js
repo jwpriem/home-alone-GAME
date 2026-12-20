@@ -21,7 +21,7 @@ function buildModel(o) {
   const part = (geo, mat, x, y, z, parent = g) => {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
-    mesh.castShadow = true;
+    mesh.castShadow = false; // blob shadow instead: keeps the shadow maps static
     parent.add(mesh);
     return mesh;
   };
@@ -86,14 +86,14 @@ function buildModel(o) {
 
 export function createBurglars(scene, nav, doors) {
   const defs = [
-    { name: 'Harry', coat: 0x4a3626, pants: 0x2b2b33, scarf: 0x7a2a2a, hat: 0x1f1f22, scale: 1.0, door: 'front', out: { x: 9.3, z: 17 }, in: { x: 9.3, z: 12.6 }, delay: 0, chase: 3.3, lines: ['Daar is ie!', 'Hé, jochie!'] },
-    { name: 'Marv', coat: 0x5a5236, pants: 0x3a3226, scarf: 0x2f4a3a, scale: 1.12, crowbar: true, door: 'back', out: { x: 16.6, z: -3 }, in: { x: 16.6, z: 1.4 }, delay: 3, chase: 3.5, lines: ['Ik zie je!', 'Kom hier, knul!'] },
+    { name: 'Harry', coat: 0x4a3626, pants: 0x2b2b33, scarf: 0x7a2a2a, hat: 0x1f1f22, scale: 1.0, door: 'front', out: { x: 9.3, z: 17 }, in: { x: 9.3, z: 12.6 }, delay: 4, chase: 3.0, lines: ['Daar is ie!', 'Hé, jochie!'] },
+    { name: 'Marv', coat: 0x5a5236, pants: 0x3a3226, scarf: 0x2f4a3a, scale: 1.12, crowbar: true, door: 'back', out: { x: 16.6, z: -3 }, in: { x: 16.6, z: 1.4 }, delay: 10, chase: 3.1, lines: ['Ik zie je!', 'Kom hier, knul!'] },
   ];
   const list = defs.map(d => {
     const model = buildModel(d);
     scene.add(model.body);
     model.body.visible = false;
-    return { ...d, ...model, x: d.out.x, z: d.out.z, facing: 0, state: 'waiting', wait: d.delay, path: [], replan: 0, phase: 0, bubble: '', bubbleT: 0, stunT: 0, stunKind: null, lastSeen: null, memory: 0, hits: 0 };
+    return { ...d, ...model, x: d.out.x, z: d.out.z, facing: 0, state: 'waiting', wait: d.delay, path: [], replan: 0, phase: 0, bubble: '', bubbleT: 0, stunT: 0, stunKind: null, lastSeen: null, memory: 0, hits: 0, sus: 0 };
   });
 
   const say = (b, text, t = 2) => { b.bubble = text; b.bubbleT = t; };
@@ -160,7 +160,7 @@ export function createBurglars(scene, nav, doors) {
     }
     b.cone.geometry.attributes.position.needsUpdate = true;
     const chase = b.state === 'chase';
-    b.cone.material.color.set(chase ? 0xff3030 : b.state === 'listen' ? 0xffa030 : 0xfff3b0);
+    b.cone.material.color.set(chase ? 0xff3030 : b.state === 'listen' || b.sus > 0 ? 0xffa030 : 0xfff3b0);
     b.cone.material.opacity = chase ? 0.4 + 0.1 * Math.sin(t * 10) : 0.3;
   }
 
@@ -188,6 +188,7 @@ export function createBurglars(scene, nav, doors) {
         const door = doors[b.door];
         if (door.mesh.visible && Math.hypot(b.x - b.in.x, b.z - b.in.z) < 2.6) {
           door.mesh.visible = false; // door is forced open
+          ctx.shadowsDirty?.();
           if (door.deco) { door.deco.visible = false; door.deco = null; }
         }
         if (moveTowards(b, b.in.x, b.in.z, 2.2, dt)) b.state = 'search';
@@ -200,11 +201,20 @@ export function createBurglars(scene, nav, doors) {
         }
       } else {
         // Look and listen for Kevin.
-        if (canSee(b, k)) {
+        // They need a moment to notice Kevin (faster when he is close),
+        // so a quick dash through the edge of a cone is not instantly fatal.
+        const sees = canSee(b, k);
+        if (sees && b.state !== 'chase') {
+          const d = Math.hypot(k.x - b.x, k.z - b.z);
+          if (b.sus === 0) say(b, '?', 0.8);
+          b.sus += dt * (d < 2 ? 4 : 1.4);
+        } else if (b.state !== 'chase') b.sus = Math.max(0, b.sus - dt);
+        if (sees && (b.state === 'chase' || b.sus >= 1)) {
           if (b.state !== 'chase') { say(b, pick(b.lines), 1.8); ctx.onSpot?.(b); }
           b.state = 'chase';
+          b.sus = 0;
           b.lastSeen = { x: k.x, z: k.z };
-          b.memory = 3;
+          b.memory = 2.5;
         } else if (ctx.noise > 60 && b.state !== 'chase' && Math.hypot(k.x - b.x, k.z - b.z) < 14) {
           if (b.state !== 'listen') { say(b, 'Wat was dat?', 1.6); b.path = []; }
           b.state = 'listen';
@@ -239,7 +249,7 @@ export function createBurglars(scene, nav, doors) {
           if (followPath(b, 2.0, dt)) { b.state = 'look'; b.stunT = 1 + Math.random() * 1.5; }
         }
 
-        if (Math.hypot(k.x - b.x, k.z - b.z) < 0.7) ctx.onCatch(b);
+        if (Math.hypot(k.x - b.x, k.z - b.z) < 0.6) ctx.onCatch(b);
       }
 
       // Traps under his feet.

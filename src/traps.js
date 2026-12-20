@@ -1,0 +1,186 @@
+// Traps from the film: what they are, how they look, and where they may go.
+import * as THREE from 'three';
+import { roomAt } from './house.js';
+
+// Places in the house where the special traps belong.
+export const SPOTS = [
+  { id: 'front', name: 'de voordeur', x: 9.3, z: 13.35 },
+  { id: 'back', name: 'de achterdeur', x: 16.6, z: 0.65 },
+  { id: 'stairs', name: 'de trap', x: 11.2, z: 13.3 },
+];
+
+export const TRAPS = [
+  { id: 'cars', name: 'Speelgoedautootjes', count: 4, tip: 'Strooi ze op de vloer. Uitglijden gegarandeerd.' },
+  { id: 'balls', name: 'Kerstballen', count: 3, tip: 'Glas op de vloer, au voor blote voeten.' },
+  { id: 'ice', name: 'IJs', count: 2, tip: 'Leg het bij de voordeur of achterdeur.', spots: ['front', 'back'] },
+  { id: 'torch', name: 'Brander op de deurklink', count: 1, tip: 'Maak de klink van een deur gloeiend heet.', spots: ['front', 'back'] },
+  { id: 'paint', name: 'Verfblikken', count: 1, tip: 'Hang ze aan een touw boven aan de trap.', spots: ['stairs'] },
+];
+
+// Small inline SVG icons for the trap bar.
+export const ICONS = {
+  cars: '<svg viewBox="0 0 40 40"><rect x="5" y="17" width="30" height="11" rx="3" fill="#d23b3b"/><rect x="11" y="11" width="16" height="8" rx="2" fill="#f2a93b"/><circle cx="12" cy="29" r="4" fill="#1b1b1b"/><circle cx="28" cy="29" r="4" fill="#1b1b1b"/></svg>',
+  balls: '<svg viewBox="0 0 40 40"><rect x="17" y="5" width="6" height="5" fill="#d9b25a"/><circle cx="20" cy="23" r="13" fill="#2f8fd8"/><circle cx="15" cy="18" r="4" fill="#bfe3ff"/></svg>',
+  ice: '<svg viewBox="0 0 40 40"><ellipse cx="20" cy="24" rx="16" ry="9" fill="#bfe6ff"/><path d="M10 22l8-3M22 27l7-4" stroke="#fff" stroke-width="2"/></svg>',
+  torch: '<svg viewBox="0 0 40 40"><rect x="7" y="16" width="10" height="18" rx="3" fill="#2f6fb3"/><rect x="15" y="19" width="10" height="4" fill="#888"/><path d="M25 21c6-6 10 0 12 0c-2 3-6 6-12 0z" fill="#ff8a2a"/></svg>',
+  paint: '<svg viewBox="0 0 40 40"><path d="M14 2v12M28 2v16" stroke="#e8e0cc" stroke-width="2"/><rect x="8" y="14" width="12" height="13" rx="2" fill="#f6efe2"/><rect x="22" y="18" width="12" height="13" rx="2" fill="#2f6fb3"/></svg>',
+};
+
+const RNG = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+function buildMesh(type, x, z, seed) {
+  const g = new THREE.Group();
+  const r = RNG(seed);
+  const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...o });
+  if (type === 'cars') {
+    const colors = [0xd23b3b, 0xf2a93b, 0x2f6fb3, 0x3aa15a, 0xeeeeee];
+    for (let i = 0; i < 7; i++) {
+      const car = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.2), std(colors[i % 5], { metalness: 0.4 }));
+      body.position.y = 0.04;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 0.09), std(0x222a33));
+      top.position.y = 0.08;
+      car.add(body, top);
+      const a = r() * 6.28, d = 0.1 + r() * 0.42;
+      car.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
+      car.rotation.y = r() * 6.28;
+      g.add(car);
+    }
+  } else if (type === 'balls') {
+    const colors = [0xd23b3b, 0x2f8fd8, 0xd9b25a, 0x3aa15a];
+    for (let i = 0; i < 8; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), std(colors[i % 4], { metalness: 0.8, roughness: 0.15 }));
+      const a = r() * 6.28, d = 0.08 + r() * 0.4;
+      b.position.set(Math.cos(a) * d, 0.06, Math.sin(a) * d);
+      g.add(b);
+    }
+  } else if (type === 'ice') {
+    const ice = new THREE.Mesh(new THREE.CircleGeometry(0.6, 24), std(0xbfe6ff, { transparent: true, opacity: 0.7, roughness: 0.05, metalness: 0.3 }));
+    ice.rotation.x = -Math.PI / 2;
+    ice.position.y = 0.02;
+    ice.scale.set(1, 0.75, 1);
+    g.add(ice);
+  } else if (type === 'torch') {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.32, 12), std(0x2f6fb3, { metalness: 0.5 }));
+    tank.position.set(0.35, 0.16, 0);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 10), new THREE.MeshBasicMaterial({ color: 0xff8a2a }));
+    flame.position.set(0, 1.0, 0.1);
+    flame.rotation.x = Math.PI / 2;
+    g.add(tank, flame);
+    g.userData.flame = flame;
+    const glow = new THREE.PointLight(0xff7a2a, 2, 2.5, 2);
+    glow.position.set(0, 1.0, 0.2);
+    g.add(glow);
+    g.userData.glow = glow;
+  } else if (type === 'paint') {
+    [[-0.25, 0xf6efe2, 1.5], [0.25, 0x2f6fb3, 1.9]].forEach(([dx, c, y]) => {
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 3.2 - y, 6), std(0xe8e0cc));
+      rope.position.set(dx, y + (3.2 - y) / 2, 0);
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.26, 14), std(c, { metalness: 0.3 }));
+      can.position.set(dx, y - 0.13, 0);
+      can.castShadow = true;
+      g.add(rope, can);
+    });
+  }
+  // the back-door spot faces the other way
+  if ((type === 'torch') && z < 7) g.rotation.y = Math.PI;
+  g.position.set(x, 0, z);
+  return g;
+}
+
+export function createTrapManager(scene, colliders) {
+  const placed = [];
+  const stock = Object.fromEntries(TRAPS.map(t => [t.id, t.count]));
+  let seed = 11;
+
+  // Ghost ring that shows where the trap would go.
+  const ghost = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.55, 32), new THREE.MeshBasicMaterial({ color: 0x5cff8a, transparent: true, opacity: 0.8, depthWrite: false }));
+  ghost.rotation.x = -Math.PI / 2;
+  ghost.position.y = 0.03;
+  scene.add(ghost);
+
+  // Glowing rings on the special spots.
+  const spotRings = SPOTS.map(s => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 32), new THREE.MeshBasicMaterial({ color: 0xf2a93b, transparent: true, opacity: 0.7, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(s.x, 0.03, s.z);
+    scene.add(m);
+    return { spot: s, mesh: m };
+  });
+
+  const nearCollider = (x, z, pad) => colliders.some(c => x > c.minX - pad && x < c.maxX + pad && z > c.minZ - pad && z < c.maxZ + pad);
+  const spotTaken = id => placed.some(p => p.spot === id);
+
+  // Where would the selected trap go, and is that allowed?
+  function target(typeId, kx, kz, facing) {
+    const def = TRAPS.find(t => t.id === typeId);
+    if (stock[typeId] <= 0) return { ok: false, why: `Je hebt geen ${def.name.toLowerCase()} meer.` };
+    if (def.spots) {
+      const near = SPOTS.filter(s => def.spots.includes(s.id)).map(s => ({ s, d: Math.hypot(s.x - kx, s.z - kz) })).sort((a, b) => a.d - b.d)[0];
+      if (near.d > 1.4) return { ok: false, x: kx, z: kz, why: def.tip, hidden: true };
+      if (spotTaken(near.s.id)) return { ok: false, x: near.s.x, z: near.s.z, why: `Bij ${near.s.name} staat al een val.` };
+      return { ok: true, x: near.s.x, z: near.s.z, spot: near.s.id };
+    }
+    const x = kx + Math.sin(facing) * 0.85, z = kz + Math.cos(facing) * 0.85;
+    if (!roomAt(x, z) || nearCollider(x, z, 0.2)) return { ok: false, x, z, why: 'Hier past het niet.' };
+    if (placed.some(p => Math.hypot(p.x - x, p.z - z) < 0.9)) return { ok: false, x, z, why: 'Daar ligt al een val.' };
+    if (SPOTS.some(s => Math.hypot(s.x - x, s.z - z) < 0.8)) return { ok: false, x, z, why: 'Bewaar deze plek voor een speciale val.' };
+    return { ok: true, x, z };
+  }
+
+  function place(typeId, kx, kz, facing) {
+    const t = target(typeId, kx, kz, facing);
+    if (!t.ok) return t;
+    add({ type: typeId, x: t.x, z: t.z, spot: t.spot });
+    return t;
+  }
+
+  function add(p) {
+    p.mesh = buildMesh(p.type, p.x, p.z, seed++);
+    scene.add(p.mesh);
+    placed.push(p);
+    stock[p.type]--;
+  }
+
+  // Pick up the nearest trap within reach.
+  function pickUp(kx, kz) {
+    let best = null, bd = 1.5;
+    for (const p of placed) {
+      const d = Math.hypot(p.x - kx, p.z - kz);
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (!best) return null;
+    scene.remove(best.mesh);
+    placed.splice(placed.indexOf(best), 1);
+    stock[best.type]++;
+    return best;
+  }
+
+  function update(t, selected, kx, kz, facing, active) {
+    const def = TRAPS.find(d => d.id === selected);
+    for (const r of spotRings) {
+      const relevant = active && def?.spots?.includes(r.spot.id) && !spotTaken(r.spot.id);
+      r.mesh.visible = relevant;
+      r.mesh.material.opacity = 0.45 + 0.35 * Math.sin(t * 4);
+    }
+    const g = active ? target(selected, kx, kz, facing) : { hidden: true };
+    ghost.visible = !g.hidden && g.x !== undefined;
+    if (ghost.visible) {
+      ghost.position.x = g.x;
+      ghost.position.z = g.z;
+      ghost.material.color.set(g.ok ? 0x5cff8a : 0xff5050);
+    }
+    for (const p of placed) {
+      if (p.mesh.userData.flame) {
+        const f = 0.8 + 0.3 * Math.sin(t * 30 + p.x);
+        p.mesh.userData.flame.scale.set(f, f, f);
+        p.mesh.userData.glow.intensity = 1.5 + Math.sin(t * 23) * 0.5;
+      }
+    }
+  }
+
+  const save = () => placed.map(({ type, x, z, spot }) => ({ type, x, z, spot }));
+  const load = list => (list || []).forEach(p => TRAPS.some(t => t.id === p.type) && stock[p.type] > 0 && add({ ...p }));
+
+  return { placed, stock, place, pickUp, update, target, save, load };
+}

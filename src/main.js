@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildHouse, roomAt, ROOMS } from './house.js';
+import { buildHouse, roomAt } from './house.js';
+import { createTrapManager, TRAPS, ICONS } from './traps.js';
 import { createKevin } from './kevin.js';
 
 // ---------- Renderer, scene, camera ----------
@@ -59,12 +60,25 @@ snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
 const snowflakes = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, transparent: true, opacity: 0.9 }));
 scene.add(snowflakes);
 
+// ---------- Game state ----------
+const PREP_TIME = 180; // seconds until the burglars arrive
+const traps = createTrapManager(scene, house.colliders);
+let phase = 'title'; // title -> prep -> arrived
+let timeLeft = PREP_TIME;
+let selected = TRAPS[0].id;
+
 // ---------- Input ----------
 const keys = new Set();
 addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
-  if (!started && (e.code === 'Space' || e.code === 'Enter')) start();
+  if (e.repeat) return;
+  if (phase === 'title' && (e.code === 'Space' || e.code === 'Enter')) return start();
+  if (phase !== 'prep') return;
+  const n = Number(e.key);
+  if (n >= 1 && n <= TRAPS.length) select(TRAPS[n - 1].id);
+  if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') placeTrap();
+  if (e.code === 'KeyQ' || e.code === 'Backspace') pickUpTrap();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -82,26 +96,64 @@ function readInput() {
 
 // ---------- HUD ----------
 const $ = id => document.getElementById(id);
-const visited = new Set();
 let currentRoom = null;
-let started = false;
 let toastTimer = 0;
 
-$('room-list').innerHTML = ROOMS.map(r => `<li data-id="${r.id}">${r.name}</li>`).join('');
+$('trap-bar').innerHTML = TRAPS.map((t, i) => `
+  <button type="button" class="slot" data-id="${t.id}" title="${t.name}">
+    <span class="key">${i + 1}</span>${ICONS[t.id]}<span class="count"></span>
+  </button>`).join('');
+$('trap-bar').addEventListener('click', e => {
+  const b = e.target.closest('.slot');
+  if (b) select(b.dataset.id);
+});
 
-function toast(text) {
+function toast(text, good = false) {
   const t = $('toast');
   t.textContent = text;
+  t.classList.toggle('good', good);
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), 2600);
+  toastTimer = setTimeout(() => (t.hidden = true), 2400);
 }
 
-function refreshRooms() {
-  for (const li of $('room-list').children) li.classList.toggle('done', visited.has(li.dataset.id));
-  if (visited.size === ROOMS.length) {
-    $('goal-text').textContent = 'Klaar! Je kent het huis. In de volgende stap ga je vallen zetten.';
+function select(id) {
+  selected = id;
+  refreshTraps();
+}
+
+function refreshTraps() {
+  for (const b of $('trap-bar').children) {
+    const left = traps.stock[b.dataset.id];
+    b.classList.toggle('on', b.dataset.id === selected);
+    b.classList.toggle('empty', left === 0);
+    b.querySelector('.count').textContent = `×${left}`;
   }
+  const def = TRAPS.find(t => t.id === selected);
+  $('trap-name').textContent = def.name;
+  $('trap-tip').textContent = def.tip;
+  const total = TRAPS.reduce((s, t) => s + t.count, 0);
+  $('trap-progress').textContent = `${traps.placed.length} van ${total} vallen gezet`;
+}
+
+function placeTrap() {
+  const r = traps.place(selected, kevin.state.x, kevin.state.z, kevin.state.facing);
+  if (!r.ok) return toast(r.why);
+  toast(`${TRAPS.find(t => t.id === selected).name} geplaatst!`, true);
+  // jump to the next trap that is still in stock
+  if (traps.stock[selected] === 0) {
+    const next = TRAPS.find(t => traps.stock[t.id] > 0);
+    if (next) selected = next.id;
+  }
+  refreshTraps();
+}
+
+function pickUpTrap() {
+  const p = traps.pickUp(kevin.state.x, kevin.state.z);
+  if (!p) return toast('Er ligt geen val dichtbij om op te pakken.');
+  selected = p.type;
+  toast(`${TRAPS.find(t => t.id === p.type).name} opgepakt.`, true);
+  refreshTraps();
 }
 
 function updateRoom() {
@@ -109,33 +161,52 @@ function updateRoom() {
   if (!r || r.id === currentRoom) return;
   currentRoom = r.id;
   $('room-name').textContent = r.name;
-  if (!visited.has(r.id)) {
-    visited.add(r.id);
-    refreshRooms();
-    if (visited.size === ROOMS.length) toast('Alle kamers verkend!');
-    else if (visited.size > 1) toast(`Nieuwe kamer: ${r.name}`);
-  }
+}
+
+const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function updateTimer(dt) {
+  if (phase !== 'prep') return;
+  timeLeft = Math.max(0, timeLeft - dt);
+  $('timer').textContent = fmt(Math.ceil(timeLeft));
+  $('timer-panel').classList.toggle('hurry', timeLeft < 30);
+  if (timeLeft <= 0) arrive();
 }
 
 function start() {
-  if (started) return;
-  started = true;
+  if (phase !== 'title') return;
+  phase = 'prep';
   $('start').hidden = true;
   $('hud').hidden = false;
-  canvas.focus();
+  refreshTraps();
 }
-$('start-btn').addEventListener('click', start);
 
-// Keep progress when the page reloads for a new version.
-const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ x: kevin.state.x, z: kevin.state.z, visited: [...visited], started }));
-function restore(d = {}) {
-  if (typeof d.x === 'number') { kevin.state.x = d.x; kevin.state.z = d.z; }
-  (d.visited || []).forEach(id => visited.add(id));
-  refreshRooms();
-  if (d.started) start();
+function arrive() {
+  phase = 'arrived';
+  keys.clear();
+  const counts = TRAPS.map(t => ({ t, n: traps.placed.filter(p => p.type === t.id).length })).filter(c => c.n);
+  $('summary').innerHTML = counts.length
+    ? counts.map(c => `<li>${ICONS[c.t.id]}<span>${c.t.name}</span><b>×${c.n}</b></li>`).join('')
+    : '<li class="none">Je hebt geen enkele val gezet. Oei.</li>';
+  $('hud').hidden = true;
+  $('arrived').hidden = false;
 }
-if (hot?.ready) hot.ready(restore); else restore(hot?.data ?? {});
+
+function restart() {
+  while (traps.placed.length) {
+    const p = traps.placed[0];
+    traps.pickUp(p.x, p.z);
+  }
+  Object.assign(kevin.state, { x: 9.3, z: 12.6, facing: Math.PI });
+  timeLeft = PREP_TIME;
+  selected = TRAPS[0].id;
+  $('arrived').hidden = true;
+  phase = 'title';
+  start();
+}
+
+$('start-btn').addEventListener('click', start);
+$('ready-btn').addEventListener('click', () => phase === 'prep' && arrive());
+$('again-btn').addEventListener('click', restart);
 
 // ---------- Cutaway walls ----------
 // Walls between the camera and Kevin sink down so you can always see him.
@@ -159,8 +230,10 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
-  kevin.update(dt, started ? readInput() : { turn: 0, move: 0 }, house.colliders);
+  kevin.update(dt, phase === 'prep' ? readInput() : { turn: 0, move: 0 }, house.colliders);
   updateRoom();
+  updateTimer(dt);
+  traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep');
   updateWalls(dt);
 
   camTarget.lerp(new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z), Math.min(1, dt * 5));
@@ -187,4 +260,4 @@ function frame() {
 requestAnimationFrame(frame);
 
 // Handy for testing in the browser console.
-window.game = { kevin, house, start };
+window.game = { kevin, house, traps, start, arrive, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };

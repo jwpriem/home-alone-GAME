@@ -20,18 +20,29 @@
     <strong id="room-name">Hal</strong>
   </section>
 
+  <section class="panel" id="timer-panel">
+    <span class="label">Inbrekers komen over</span>
+    <strong id="timer">03:00</strong>
+  </section>
+
   <section class="panel" id="goal-panel">
     <h2>Opdracht</h2>
-    <p id="goal-text">Verken het huis. Bezoek elke kamer.</p>
-    <ul id="room-list"></ul>
+    <p>Zet je vallen voordat de inbrekers er zijn.</p>
+    <p class="sel"><b id="trap-name"></b><br><span id="trap-tip"></span></p>
+    <p id="trap-progress" class="muted"></p>
+    <button id="ready-btn" type="button">Ik ben klaar, laat ze maar komen</button>
   </section>
 
   <section class="panel" id="keys-panel">
     <span><kbd>W</kbd><kbd>S</kbd>: vooruit en achteruit</span>
     <span><kbd>A</kbd><kbd>D</kbd>: draaien</span>
     <span><kbd>Shift</kbd>: rennen</span>
-    <span>Scrollen: in- en uitzoomen</span>
+    <span><kbd>1</kbd>–<kbd>5</kbd>: kies een val</span>
+    <span><kbd>E</kbd> of <kbd>spatie</kbd>: val zetten</span>
+    <span><kbd>Q</kbd>: val oppakken</span>
   </section>
+
+  <div id="trap-bar"></div>
 
   <div id="toast" hidden></div>
 </div>
@@ -40,9 +51,20 @@
   <div class="card">
     <h1>Kevin's huis</h1>
     <p class="sub">Level 1 · De voorbereiding</p>
-    <p>Je familie is zonder jou op vakantie gegaan. Vanavond om negen uur komen twee inbrekers langs. Verken eerst het huis, zodat je weet waar je straks je vallen kunt zetten.</p>
+    <p>Je familie is zonder jou op vakantie gegaan. Vanavond om negen uur komen twee inbrekers langs. Je hebt drie minuten om het huis vol vallen te zetten.</p>
     <button id="start-btn" type="button">Speel</button>
-    <p class="hint">Stap 1 van 4: het huis en Kevin</p>
+    <p class="hint">Stap 2 van 4: de voorbereiding</p>
+  </div>
+</div>
+
+<div id="arrived" hidden>
+  <div class="card">
+    <h1>21:00</h1>
+    <p class="sub">Daar zijn ze! Er stopt een busje voor de deur.</p>
+    <p>Dit heb je klaargezet:</p>
+    <ul id="summary"></ul>
+    <p class="hint">In stap 3 komen de inbrekers echt binnen.</p>
+    <button id="again-btn" type="button">Opnieuw voorbereiden</button>
   </div>
 </div>
 

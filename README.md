@@ -14,11 +14,12 @@ python3 -m http.server 8000
 - A/D or left/right: turn
 - Shift: run
 - Mouse wheel: zoom
+- 1-5: choose a trap, E or space: place it, Q: pick it up again
 
 ## Plan
 
 1. The house and Kevin (done): isometric 3D house, walk around, explore all rooms.
-2. Preparation: a countdown until the burglars arrive, place traps from the film.
+2. Preparation (done): a 3 minute countdown, place traps from the film (toy cars, ornaments, ice, blowtorch, paint cans).
 3. The burglars arrive: two burglars search for Kevin, fall into traps, noise meter.
 4. Atmosphere and polish: sound, start and end screens.
 
@@ -28,6 +29,7 @@ python3 -m http.server 8000
 - `src/main.js`: renderer, camera, input, HUD, game loop
 - `src/house.js`: rooms, walls, furniture, outside
 - `src/kevin.js`: Kevin's model, walking and collisions
+- `src/traps.js`: trap types, models, placement rules and pick-up
 - `src/textures.js`: procedural textures (no image files needed)
 - `vendor/three.module.min.js`: Three.js r170 (MIT, see `vendor/THREE-LICENSE`)
 

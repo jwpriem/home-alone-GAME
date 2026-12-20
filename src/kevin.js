@@ -4,6 +4,7 @@ import * as THREE from 'three';
 const RADIUS = 0.28;
 const WALK = 3.2;
 const RUN = 5.2;
+const TURN = 3.2; // radians per second
 
 export function createKevin(scene) {
   const g = new THREE.Group();
@@ -61,22 +62,17 @@ export function createKevin(scene) {
   }
 
   function update(dt, input, colliders) {
-    let dx = input.x, dz = input.z;
-    const len = Math.hypot(dx, dz);
-    const moving = len > 0.01;
+    // Tank controls: turn left/right, walk forward/backward in the facing direction.
+    state.facing -= input.turn * TURN * dt;
+    const moving = input.move !== 0;
     if (moving) {
-      dx /= len; dz /= len;
-      const speed = input.run ? RUN : WALK;
-      const nx = state.x + dx * speed * dt;
-      const nz = state.z + dz * speed * dt;
+      const speed = (input.run ? RUN : WALK) * (input.move < 0 ? 0.6 : 1);
+      const nx = state.x + Math.sin(state.facing) * input.move * speed * dt;
+      const nz = state.z + Math.cos(state.facing) * input.move * speed * dt;
       // resolve per axis so Kevin slides along walls
       if (!collide(nx, state.z, colliders)) state.x = nx;
       if (!collide(state.x, nz, colliders)) state.z = nz;
-      const target = Math.atan2(dx, dz);
-      let diff = target - state.facing;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      state.facing += diff * Math.min(1, dt * 14);
-      phase += dt * (input.run ? 15 : 10);
+      phase += dt * (input.run ? 15 : 10) * input.move;
     } else {
       phase *= 0.85;
     }

@@ -10,7 +10,8 @@ python3 -m http.server 8000
 
 ## Controls
 
-- WASD or arrow keys: walk
+- W/S or up/down: walk forward and backward
+- A/D or left/right: turn
 - Shift: run
 - Mouse wheel: zoom
 

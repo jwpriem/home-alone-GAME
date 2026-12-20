@@ -76,8 +76,8 @@ addEventListener('wheel', e => {
 function readInput() {
   const ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   const iy = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-  // Move along the house's own axes: forward = towards the back wall (-z), right = east (+x).
-  return { x: ix, z: -iy, run: keys.has('ShiftLeft') || keys.has('ShiftRight') };
+  // Tank controls: left/right turn Kevin, up/down walk forward/backward.
+  return { turn: ix, move: iy, run: keys.has('ShiftLeft') || keys.has('ShiftRight') };
 }
 
 // ---------- HUD ----------
@@ -159,7 +159,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
-  kevin.update(dt, started ? readInput() : { x: 0, z: 0 }, house.colliders);
+  kevin.update(dt, started ? readInput() : { turn: 0, move: 0 }, house.colliders);
   updateRoom();
   updateWalls(dt);
 

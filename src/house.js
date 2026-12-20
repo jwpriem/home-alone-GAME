@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as tex from './textures.js?v=20261220140352';
+import * as tex from './textures.js?v=20261220141324';
 
 export const WALL_H = 3.2;
 // The whole house is built at this scale: rooms, doors and furniture are 15%
@@ -721,16 +721,7 @@ export function buildHouse(scene, quality = 'high') {
   brug.rotation.x = -Math.PI / 2;
   pointLight(0xffd9a0, 5, 16, upY(2.4), 2.6, { distance: 8, outside: true });
 
-  // Bathroom: tub, sink with a mirror, toilet
-  rbox(0.85, 0.6, 1.8, 0.2, M.white, 19.4, 0, 9.5);
-  addCollider(19.4, 9.5, 0.9, 1.85);
-  rbox(0.6, 0.85, 0.45, 0.05, M.cabinet, 15.5, 0, 13.7);
-  rbox(0.5, 0.1, 0.38, 0.08, M.white, 15.5, 0.85, 13.68);
-  box(0.6, 0.8, 0.03, M.glass, 15.5, 1.3, 13.88);
-  addCollider(15.5, 13.7, 0.65, 0.5);
-  rbox(0.4, 0.42, 0.55, 0.12, M.white, 18.0, 0, 13.6);
-  rbox(0.42, 0.5, 0.18, 0.05, M.white, 18.0, 0.35, 13.85);
-  addCollider(18.0, 13.6, 0.45, 0.6);
+  // Bathroom: built further down, with the hiding places
   pointLight(0xfff0d8, 5, 16, upY(2.6), 9.5, { distance: 9, outside: true });
 
   // ---- Hiding places upstairs: tall things that block the burglars' view ----
@@ -782,17 +773,88 @@ export function buildHouse(scene, quality = 'high') {
     cover(13.2, 4.7, 0, 0.9, 0.7);
   }
 
-  // Bathroom: a tall linen cabinet and a shower with a curtain
-  closet(19.65, 6.5, -Math.PI / 2, 0.9, 1.9, 0.5, M.cabinet);
-  cover(19.65, 6.5, -Math.PI / 2, 0.9, 0.5);
+  // Bathroom: walk-in shower (a hiding place), clawfoot tub, washing machine and dryer,
+  // vanity with a mirror, toilet, towel rail and a linen cabinet
   {
-    box(1.1, 0.08, 1.1, M.white, 13.0, 0, 13.35);
-    cyl(0.02, 0.02, 1.1, M.brass, 13.0, 1.55, 12.8, up, 6).rotation.z = Math.PI / 2;
-    const curtain = mesh(new THREE.PlaneGeometry(1.1, 1.9, 8, 1), std(0x9fd0e0, { roughness: 0.6, side: THREE.DoubleSide }), 13.0, 1.15, 12.8, up, false);
-    const pos = curtain.geometry.attributes.position; // folds
-    for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 18) * 0.04);
-    curtain.geometry.computeVertexNormals();
-    addCollider(13.0, 13.35, 1.15, 1.15, { cover: true });
+    const frosted = new THREE.MeshStandardMaterial({ color: 0xdcecf2, transparent: true, opacity: 0.6, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide });
+    const stone = std(0x6f7b80, { roughness: 0.55 });
+    const water = new THREE.MeshStandardMaterial({ color: 0x8fc8e0, transparent: true, opacity: 0.75, roughness: 0.05 });
+    const darkGlass = std(0x22303a, { roughness: 0.1, metalness: 0.3 });
+
+    // walk-in shower in the corner: frosted glass on two sides, open on the east
+    const SX0 = 12.1, SX1 = 14.5, SZ0 = 11.0, SZ1 = 13.9, OPEN = 12.5;
+    box(SX1 - SX0, 0.04, SZ1 - SZ0, stone, (SX0 + SX1) / 2, 0, (SZ0 + SZ1) / 2);
+    box(SX1 - SX0, 2.1, 0.05, frosted, (SX0 + SX1) / 2, 0.04, SZ0); // panel along the room
+    box(0.05, 2.1, OPEN - SZ0, frosted, SX1, 0.04, (SZ0 + OPEN) / 2); // panel by the entrance
+    box(SX1 - SX0 + 0.06, 0.05, 0.07, M.brass, (SX0 + SX1) / 2, 2.14, SZ0); // brass frame on top
+    box(0.07, 0.05, OPEN - SZ0, M.brass, SX1, 2.14, (SZ0 + OPEN) / 2);
+    box(0.06, 2.15, 0.06, M.brass, SX1, 0, SZ0);
+    box(0.06, 2.15, 0.06, M.brass, SX1, 0, OPEN);
+    addCollider((SX0 + SX1) / 2, SZ0, SX1 - SX0, 0.1, { cover: true });
+    addCollider(SX1, (SZ0 + OPEN) / 2, 0.1, OPEN - SZ0, { cover: true });
+    // rain shower head, pipe, and a shelf with bottles
+    cyl(0.015, 0.015, 2.3, M.steel, SX0 + 0.06, 0, 12.6, up, 6);
+    box(0.7, 0.03, 0.03, M.steel, SX0 + 0.4, 2.28, 12.6);
+    cyl(0.2, 0.2, 0.03, M.steel, SX0 + 0.75, 2.22, 12.6, up, 20);
+    box(0.14, 0.03, 0.6, M.white, SX0 + 0.08, 1.1, 13.2);
+    [[13.0, 0xe85d75], [13.2, 0x3aa0c8], [13.38, 0xf2c14e]].forEach(([z, c]) => cyl(0.035, 0.035, 0.18, std(c, { roughness: 0.3 }), SX0 + 0.08, 1.13, z, up, 10));
+    const mat1 = mesh(new THREE.PlaneGeometry(0.9, 0.6), M.green, SX1 + 0.55, 0.012, 13.2, up, false);
+    mat1.rotation.x = -Math.PI / 2;
+
+    // clawfoot tub against the east wall, full of water and foam
+    const tub = group(19.35, 9.5, 0);
+    rbox(0.85, 0.55, 1.75, 0.2, M.white, 0, 0.12, 0, tub);
+    rbox(0.92, 0.07, 1.82, 0.03, M.white, 0, 0.64, 0, tub);
+    box(0.68, 0.02, 1.55, water, 0, 0.6, 0, tub);
+    [[0.12, 0.3], [-0.15, 0.45], [0.05, 0.6], [-0.1, -0.2]].forEach(([x, z]) => mesh(new THREE.SphereGeometry(0.1, 10, 8), M.white, x, 0.63, z, tub).scale.set(1, 0.45, 1)); // foam
+    [[-0.32, -0.7], [0.32, -0.7], [-0.32, 0.7], [0.32, 0.7]].forEach(([x, z]) => mesh(new THREE.SphereGeometry(0.07, 10, 8), M.brass, x, 0.07, z, tub));
+    cyl(0.02, 0.02, 0.3, M.brass, 0, 0.68, -0.85, tub, 8);
+    const spout = cyl(0.02, 0.02, 0.18, M.brass, 0, 0.95, -0.78, tub, 8);
+    spout.rotation.x = Math.PI / 2;
+    mesh(new THREE.SphereGeometry(0.06, 10, 8), std(0xf2c14e, { roughness: 0.4 }), -0.18, 0.68, -0.3, tub); // a rubber duck
+    addCollider(19.35, 9.5, 0.95, 1.85);
+    const mat2 = mesh(new THREE.PlaneGeometry(0.6, 1.0), M.red, 18.5, 0.012, 9.5, up, false);
+    mat2.rotation.x = -Math.PI / 2;
+
+    // washing machine with the dryer stacked on top (tall: a hiding place)
+    const wm = group(19.62, 12.75, -Math.PI / 2);
+    for (const [y, kind] of [[0, 'wash'], [0.86, 'dry']]) {
+      rbox(0.6, 0.84, 0.6, 0.04, M.white, 0, y, 0, wm);
+      const door = mesh(new THREE.TorusGeometry(0.17, 0.035, 8, 24), M.steel, 0, y + 0.4, 0.31, wm);
+      mesh(new THREE.CircleGeometry(0.17, 24), darkGlass, 0, y + 0.4, 0.305, wm, false);
+      door.castShadow = false;
+      box(0.5, 0.08, 0.01, M.steel, 0, y + 0.72, 0.305, wm);
+      mesh(new THREE.SphereGeometry(0.025, 8, 6), kind === 'wash' ? glow(0x60ff90, 2) : glow(0xff9040, 2), 0.2, y + 0.76, 0.31, wm, false);
+    }
+    cover(19.62, 12.75, -Math.PI / 2, 0.6, 0.6);
+    // laundry basket with clothes
+    cyl(0.22, 0.18, 0.45, std(0xc9a46a, { roughness: 0.95 }), 19.6, 0, 11.85, up, 14);
+    mesh(new THREE.SphereGeometry(0.17, 10, 8), M.red, 19.6, 0.45, 11.85).scale.set(1, 0.5, 1);
+    addCollider(19.6, 11.85, 0.48, 0.48);
+
+    // vanity with a basin, taps and a framed mirror
+    rbox(0.9, 0.8, 0.5, 0.03, M.mahogany, 16.4, 0, 13.68);
+    box(0.96, 0.05, 0.56, M.counter, 16.4, 0.8, 13.68);
+    rbox(0.5, 0.12, 0.36, 0.08, M.white, 16.4, 0.82, 13.66);
+    cyl(0.015, 0.015, 0.2, M.brass, 16.4, 0.85, 13.86, up, 8);
+    box(0.7, 0.85, 0.03, M.glass, 16.4, 1.15, 13.89);
+    box(0.8, 0.95, 0.02, M.frame, 16.4, 1.1, 13.9);
+    addCollider(16.4, 13.68, 0.95, 0.55);
+    // toilet
+    rbox(0.4, 0.42, 0.55, 0.12, M.white, 18.2, 0, 13.6);
+    rbox(0.42, 0.5, 0.18, 0.05, M.white, 18.2, 0.35, 13.85);
+    rbox(0.42, 0.04, 0.5, 0.06, M.mahogany, 18.2, 0.43, 13.55);
+    addCollider(18.2, 13.6, 0.45, 0.6);
+    // towel rail on the north wall with colourful towels
+    box(1.6, 0.03, 0.03, M.brass, 15.0, 1.25, 5.62);
+    [[14.5, 0x2f8fd8], [15.05, 0xf2efe8], [15.55, 0xc0262d]].forEach(([x, c]) => rbox(0.45, 0.7, 0.04, 0.02, tex.fabric(c), x, 0.58, 5.66));
+    // a plant in a pot
+    cyl(0.16, 0.12, 0.35, M.white, 17.6, 0, 5.85, up, 12);
+    [[0, 0.6, 0], [0.1, 0.5, 0.06], [-0.1, 0.52, -0.04]].forEach(([x, y, z]) => mesh(new THREE.SphereGeometry(0.16, 10, 8), M.needle, 17.6 + x, y, 5.85 + z));
+    addCollider(17.6, 5.85, 0.36, 0.36);
+    // tall linen cabinet
+    closet(19.65, 6.5, -Math.PI / 2, 0.9, 1.9, 0.5, M.cabinet);
+    cover(19.65, 6.5, -Math.PI / 2, 0.9, 0.5);
   }
 
   // Landing: a grandfather clock and a linen cupboard

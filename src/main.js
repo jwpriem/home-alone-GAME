@@ -3,13 +3,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220140352';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220140352';
-import { createNav } from './nav.js?v=20261220140352';
-import { createBurglars } from './burglars.js?v=20261220140352';
-import { createKevin } from './kevin.js?v=20261220140352';
-import { setupTouch } from './touch.js?v=20261220140352';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220140352';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220141324';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220141324';
+import { createNav } from './nav.js?v=20261220141324';
+import { createBurglars } from './burglars.js?v=20261220141324';
+import { createKevin } from './kevin.js?v=20261220141324';
+import { setupTouch } from './touch.js?v=20261220141324';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220141324';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');

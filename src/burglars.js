@@ -2,8 +2,8 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { LEVEL } from './level.js?v=20261220193241';
-import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261220193241';
+import { LEVEL } from './level.js?v=20261220194425';
+import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261220194425';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side
@@ -16,6 +16,11 @@ const STUN = {
   paint: { time: 4.5, anim: 'fall', say: ['BONK!', 'Verfblik?!'] },
   slide: { time: 3, anim: 'fall', say: ['Wieeee!', 'Ik glij weg!'] },
   blind: { time: 3, anim: 'hop', say: ['Mijn ogen!', 'Ik zie niks!'] },
+  lights: { time: 3, anim: 'fall', say: ['Struikel!', 'Kerstlampjes?!'] },
+  sled: { time: 3, anim: 'fall', say: ['Wieee, een slee!', 'Ik kan niet remmen!'] },
+  garage: { time: 5, anim: 'fall', say: ['BONK! De garagedeur!', 'Mijn hoofd!'] },
+  shovel: { time: 7, anim: 'fall', say: ['AU! Een schep!', 'Wie is die ouwe?!'] },
+  plow: { time: 4, anim: 'fall', say: ['Een sneeuwschuiver!', 'Bah, sneeuw in mijn nek!'] },
   snow: { time: 2.2, anim: 'fall', say: ['Brrr!', 'Sneeuw?!', 'Hé, jij!', 'Koud koud koud!'] },
 };
 
@@ -99,6 +104,11 @@ export function createBurglars(scene, nav, doors) {
     Object.assign(defs[0], { door: 'cellar', out: { x: 21.4 * S, z: 7.2 * S }, in: { x: 18.6 * S, z: 7.2 * S }, floor: 3, delay: 3 });
     Object.assign(defs[1], { door: 'cellar', out: { x: 21.4 * S, z: 7.2 * S }, in: { x: 18.6 * S, z: 7.9 * S }, floor: 3, delay: 9 });
   }
+  if (LEVEL === 3) {
+    // level 3: they come down the street from the east and go for the neighbours' house
+    Object.assign(defs[0], { door: null, out: { x: 34 * S, z: 27 * S }, in: { x: 29.5 * S, z: 27 * S }, delay: 2, goal: 'front' });
+    Object.assign(defs[1], { door: null, out: { x: 34 * S, z: 28.6 * S }, in: { x: 29.5 * S, z: 28.6 * S }, delay: 7, goal: 'garage' });
+  }
   const list = defs.map(d => {
     const model = buildModel(d);
     scene.add(model.body);
@@ -132,6 +142,16 @@ export function createBurglars(scene, nav, doors) {
     return !b.path.length;
   }
 
+  // Something that moves and blocks the view (the snowplow in level 3): { x0, x1, z0, z1 }
+  let blocker = null;
+  function segHitsRect(x0, z0, x1, z1, r) {
+    for (let i = 0; i <= 20; i++) {
+      const x = x0 + (x1 - x0) * i / 20, z = z0 + (z1 - z0) * i / 20;
+      if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return true;
+    }
+    return false;
+  }
+
   // Kevin is seen when he stands inside the visible cone (or right next to them).
   function canSee(b, k) {
     const dx = k.x - b.x, dz = k.z - b.z;
@@ -141,6 +161,7 @@ export function createBurglars(scene, nav, doors) {
     a = Math.atan2(Math.sin(a), Math.cos(a));
     if (d > 1.4 && Math.abs(a) > VIEW_HALF) return false;
     if (Math.abs(k.y - b.y) > 1.2) return false; // not through floors
+    if (blocker && segHitsRect(b.x, b.z, k.x, k.z, blocker)) return false; // behind the snowplow
     return nav.sightClear(b.x, b.z, k.x, k.z, b.floor);
   }
 
@@ -190,7 +211,7 @@ export function createBurglars(scene, nav, doors) {
     if (b.trapAt) b.focus = { x: b.trapAt.x, z: b.trapAt.z, floor: b.trapAt.floor, r: 7, t: 22 };
     b.trapAt = null;
     // on the ice slide he keeps sliding the way he was going
-    b.slide = kind === 'slide' ? { dx: Math.sin(b.facing), dz: Math.cos(b.facing), v: 6 } : null;
+    b.slide = kind === 'slide' || kind === 'sled' ? { dx: Math.sin(b.facing), dz: Math.cos(b.facing), v: 6 } : null;
   }
 
   // Into the snow pit: out of the game, like in a cartoon.
@@ -226,10 +247,18 @@ export function createBurglars(scene, nav, doors) {
     return true;
   }
 
+  // Knocked over by something in the street (garage door, shovel, snowplow).
+  function knock(b, kind) {
+    if (b.state === 'stunned' || b.state === 'pit' || b.state === 'waiting' || b.state === 'enter') return false;
+    stun(b, kind);
+    return true;
+  }
+
   // Hit by a snowball: he falls over for a moment.
-  function snowball(b) {
+  function snowball(b, from) {
     if (b.state === 'stunned' || b.state === 'pit' || b.state === 'waiting' || b.state === 'enter') return false;
     stun(b, 'snow');
+    if (from) b.revenge = { x: from.x, z: from.z, floor: from.floor }; // once up, he goes after the thrower
     return true;
   }
 
@@ -237,6 +266,7 @@ export function createBurglars(scene, nav, doors) {
   function update(dt, t, ctx) {
     const k = ctx.kevin;
     pitRef = ctx.pit || null;
+    blocker = ctx.blocker || null;
     for (const b of list) {
       if (b.bubbleT > 0 && (b.bubbleT -= dt) <= 0) b.bubble = '';
       let walking = false;
@@ -253,8 +283,8 @@ export function createBurglars(scene, nav, doors) {
         if ((b.wait -= dt) <= 0) { b.state = 'enter'; b.body.visible = true; say(b, b.name === 'Harry' ? 'Hier woont een rijke familie...' : 'Achterdeur, Harry!', 2.5); }
       } else if (b.state === 'enter') {
         walking = true;
-        const door = doors[b.door];
-        if (door.mesh.visible && Math.hypot(b.x - b.in.x, b.z - b.in.z) < 2.6) {
+        const door = b.door && doors[b.door];
+        if (door && door.mesh.visible && Math.hypot(b.x - b.in.x, b.z - b.in.z) < 2.6) {
           door.mesh.visible = false; // door is forced open
           ctx.shadowsDirty?.();
           if (door.deco) { door.deco.visible = false; door.deco = null; }
@@ -276,8 +306,11 @@ export function createBurglars(scene, nav, doors) {
         }
         if (b.stunT <= 0) {
           b.state = 'search';
+          if (b.revenge) { b.state = 'listen'; b.lastSeen = b.revenge; b.path = []; b.revenge = null; }
           b.flame.visible = false;
           const up = b.focus && b.focus.floor === 1 && b.floor === 0;
+          // level 3: after the garage door he tries the front door, and sometimes they swap
+          if (LEVEL === 3 && (b.stunKind === 'garage' || Math.random() < 0.3)) b.goal = b.goal === 'garage' ? 'front' : 'garage';
           say(b, up ? 'Hij zit boven! Erachteraan!' : b.name === 'Harry' ? 'Nu ben je echt de klos!' : 'Grrr...', 1.8);
         }
       } else {
@@ -336,6 +369,21 @@ export function createBurglars(scene, nav, doors) {
           b.stunT -= dt;
           b.facing += dt * 2.2 * Math.sin(t * 1.6 + b.scale * 5);
           if (b.stunT <= 0) b.state = 'search';
+        } else if (b.state === 'break') { // level 3: picking the lock of the neighbours' house
+          const gp = ctx.goals[b.goal];
+          let diff = Math.atan2(gp.fx, gp.fz) - b.facing;
+          b.facing += Math.atan2(Math.sin(diff), Math.cos(diff)) * Math.min(1, dt * 8);
+          b.armL.rotation.x = b.armR.rotation.x = -1.3 + Math.sin(t * 14) * 0.15;
+          if (b.bubbleT <= 0 && Math.random() < dt * 0.5) say(b, pick(['Bijna open...', 'Klik, klik...', 'Rijke buren, Harry!', 'Nog even...']), 1.5);
+          ctx.onBreak?.(b, dt);
+        } else if (LEVEL === 3 && !(b.focus && b.focus.t > 0)) { // level 3: off to the neighbours' house
+          walking = true;
+          const gp = ctx.goals[b.goal];
+          if (Math.hypot(gp.x - b.x, gp.z - b.z) < 0.6) { b.state = 'break'; b.path = []; }
+          else {
+            if (!b.path.length || (b.replan -= dt) <= 0) { b.path = nav.path(b.x, b.z, gp.x, gp.z, 0, 0); b.path.push({ x: gp.x, z: gp.z, floor: 0 }); b.replan = 3; }
+            followPath(b, 2.1, dt);
+          }
         } else { // search: walk to random places in the house
           walking = true;
           if (!b.path.length) {
@@ -411,5 +459,5 @@ export function createBurglars(scene, nav, doors) {
     list.forEach(b => { b.cone.visible = false; b.body.visible = false; b.flame.visible = false; b.g.rotation.x = 0; });
   }
 
-  return { list, update, reset, blind, snowball };
+  return { list, update, reset, blind, snowball, knock };
 }

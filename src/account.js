@@ -87,7 +87,7 @@ export async function signOut() {
 
 // A level was won: the next one opens (saved in the account when logged in).
 export async function levelWon(level) {
-  const next = Math.min(2, level + 1);
+  const next = Math.min(3, level + 1);
   if (next <= state.maxLevel) return false;
   state.maxLevel = next;
   sessionStorage.setItem(GUEST_KEY, String(next));

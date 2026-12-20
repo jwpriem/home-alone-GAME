@@ -273,3 +273,12 @@ body.dark #scene { filter: saturate(0.7); }
 .admin-current { font: 700 15px Nunito, sans-serif; color: var(--amber); }
 .admin-row { justify-content: center; margin: 14px 0; }
 .admin-msg { font: 700 14px Nunito, sans-serif; min-height: 1.2em; }
+
+body:not(.level3) .level3-only { display: none !important; }
+body.level3 .not-level3 { display: none !important; }
+#break-fill { height: 100%; width: 0; background: linear-gradient(90deg, #f2a93b, #d23b3b); border-radius: inherit; transition: width 0.2s; }
+#break-panel.loud { box-shadow: 0 0 0 2px #d23b3b inset; }
+#start .levels { flex-wrap: wrap; }
+#break-panel { display: none; position: fixed; left: 50%; top: 104px; transform: translateX(-50%); width: 240px; text-align: center; padding: 8px 12px; }
+#break-panel .hint { display: none; }
+body.night.level3 #break-panel { display: block; }

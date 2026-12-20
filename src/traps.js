@@ -1,7 +1,7 @@
 // Traps from the film: what they are, how they look, and where they may go.
 import * as THREE from 'three';
-import { LEVEL } from './level.js?v=20261220193241';
-import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261220193241';
+import { LEVEL } from './level.js?v=20261220194425';
+import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261220194425';
 // what to tell the player: a key on a keyboard, a button on a tablet
 const PRESS = () => (document.body.classList.contains('touch') ? 'Tik op Zet val' : 'Druk op E');
 
@@ -15,6 +15,14 @@ if (LEVEL === 2) {
   // level 2: they come in through the cellar door, so no front door spot
   SPOTS.splice(0, 1);
   SPOTS.push({ id: 'cellar', name: 'de kelderdeur', label: 'Kelderdeur', fits: 'ijs of brander', x: 19.35 * S, z: 7.2 * S, floor: 3 });
+}
+if (LEVEL === 3) {
+  // level 3: out in the street, at the neighbours' front door and their garage
+  SPOTS.length = 0;
+  SPOTS.push(
+    { id: 'nfront', name: 'de voordeur van de buren', label: 'Voordeur buren', fits: 'ijs', x: 10 * S, z: 32.9 * S, floor: 0 },
+    { id: 'garage', name: 'de garage van de buren', label: 'Garage', fits: 'ijs', x: 17.75 * S, z: 33.2 * S, floor: 0 },
+  );
 }
 for (const s of SPOTS) s.y = floorY(s.floor);
 
@@ -30,6 +38,16 @@ if (LEVEL === 2) {
   TRAPS.push({ id: 'slide', name: 'IJsbaan', count: 2, tip: 'Alleen in de achtertuin. Leg hem op een blauwe plek vlak voor de sneeuwkuil: wie erop stapt, glijdt de kuil in.', area: 'garden' });
 }
 
+if (LEVEL === 3) {
+  TRAPS.splice(0, TRAPS.length,
+    { id: 'cars', name: 'Speelgoedautootjes', count: 4, tip: 'Overal op straat of de stoep. Goed op hun pad naar het buurhuis.' },
+    { id: 'balls', name: 'Kerstballen', count: 3, tip: 'Overal op straat. Au!' },
+    { id: 'lights', name: 'Kerstlampjes', count: 3, tip: 'Een struikeldraad van kerstlampjes. Overal op straat of de stoep.' },
+    { id: 'sled', name: 'Slee', count: 2, tip: 'Wie op de slee stapt, glijdt een eind door. Overal op straat.' },
+    { id: 'ice', name: 'IJs', count: 2, tip: 'Alleen voor de voordeur of de garage van de buren.', spots: ['nfront', 'garage'] },
+  );
+}
+
 // Small inline SVG icons for the trap bar.
 export const ICONS = {
   cars: '<svg viewBox="0 0 40 40"><rect x="5" y="17" width="30" height="11" rx="3" fill="#d23b3b"/><rect x="11" y="11" width="16" height="8" rx="2" fill="#f2a93b"/><circle cx="12" cy="29" r="4" fill="#1b1b1b"/><circle cx="28" cy="29" r="4" fill="#1b1b1b"/></svg>',
@@ -37,6 +55,12 @@ export const ICONS = {
   ice: '<svg viewBox="0 0 40 40"><ellipse cx="20" cy="24" rx="16" ry="9" fill="#bfe6ff"/><path d="M10 22l8-3M22 27l7-4" stroke="#fff" stroke-width="2"/></svg>',
   torch: '<svg viewBox="0 0 40 40"><rect x="7" y="16" width="10" height="18" rx="3" fill="#2f6fb3"/><rect x="15" y="19" width="10" height="4" fill="#888"/><path d="M25 21c6-6 10 0 12 0c-2 3-6 6-12 0z" fill="#ff8a2a"/></svg>',
   slide: '<svg viewBox="0 0 40 40"><path d="M4 30 Q20 18 36 10" stroke="#bfe6ff" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M8 28 Q20 20 32 13" stroke="#fff" stroke-width="2" fill="none"/></svg>',
+  lights: '<svg viewBox="0 0 40 40"><path d="M3 14 Q20 28 37 14" fill="none" stroke="#2c5a3c" stroke-width="2"/><circle cx="9" cy="20" r="3.5" fill="#ff4040"/><circle cx="16" cy="23" r="3.5" fill="#40d870"/><circle cx="24" cy="23" r="3.5" fill="#4da6ff"/><circle cx="31" cy="20" r="3.5" fill="#ffd34d"/></svg>',
+  sled: '<svg viewBox="0 0 40 40"><rect x="7" y="15" width="24" height="6" rx="2" fill="#c0262d"/><path d="M5 27 H31 Q37 27 36 21" fill="none" stroke="#c9ccd2" stroke-width="2.5"/><path d="M12 21 V27 M26 21 V27" stroke="#c9ccd2" stroke-width="2"/></svg>',
+  garage: '<svg viewBox="0 0 40 40"><path d="M4 18 L20 7 L36 18 V34 H4z" fill="#d8cdb8"/><rect x="9" y="19" width="22" height="15" fill="#8a8782"/><path d="M9 23 H31 M9 27 H31 M9 31 H31" stroke="#6a6762" stroke-width="1.5"/></svg>',
+  shovel: '<svg viewBox="0 0 40 40"><path d="M10 30 L28 8" stroke="#6b4a2e" stroke-width="3"/><path d="M6 28 L14 36 L20 30 L12 22z" fill="#9aa3ad"/></svg>',
+  plow: '<svg viewBox="0 0 40 40"><rect x="12" y="12" width="20" height="14" rx="2" fill="#f28c1b"/><rect x="4" y="20" width="8" height="10" fill="#c9ccd2"/><circle cx="17" cy="29" r="4" fill="#1b1b1b"/><circle cx="28" cy="29" r="4" fill="#1b1b1b"/><rect x="20" y="8" width="5" height="4" fill="#ffd34d"/></svg>',
+  snow: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="12" fill="#eef4ff" stroke="#9fb8d8" stroke-width="2"/></svg>',
   blind: '<svg viewBox="0 0 40 40"><rect x="5" y="16" width="16" height="9" rx="2" fill="#3a3f47"/><path d="M21 14l6-4v20l-6-4z" fill="#5a606a"/><path d="M27 12l10-6v28l-10-6z" fill="#ffe27a" opacity="0.8"/></svg>',
   paint: '<svg viewBox="0 0 40 40"><path d="M14 2v12M28 2v16" stroke="#e8e0cc" stroke-width="2"/><rect x="8" y="14" width="12" height="13" rx="2" fill="#f6efe2"/><rect x="22" y="18" width="12" height="13" rx="2" fill="#2f6fb3"/></svg>',
 };
@@ -92,6 +116,32 @@ function buildMesh(type, x, z, seed) {
     ice.rotation.x = -Math.PI / 2;
     ice.position.y = 0.03;
     g.add(ice);
+  } else if (type === 'lights') {
+    // a string of Christmas lights stretched low across the way
+    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.6, 5), std(0x2c5a3c));
+    wire.rotation.z = Math.PI / 2; wire.position.y = 0.22;
+    g.add(wire);
+    for (const sx of [-0.8, 0.8]) { const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 6), std(0x6b4a2e)); peg.position.set(sx, 0.15, 0); g.add(peg); }
+    for (let i = 0; i < 9; i++) {
+      const c = [0xff4040, 0x40d870, 0x4da6ff, 0xffd34d][i % 4];
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 2 }));
+      bulb.position.set(-0.7 + i * 0.175, 0.19, 0);
+      g.add(bulb);
+    }
+    g.rotation.y = r() * 3;
+  } else if (type === 'sled') {
+    const wood = std(0xc0262d, { roughness: 0.4 });
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 1.1), wood);
+    seat.position.y = 0.2;
+    g.add(seat);
+    for (const sx of [-0.22, 0.22]) {
+      const run = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 1.3), std(0xc9ccd2, { metalness: 0.8, roughness: 0.2 }));
+      run.position.set(sx, 0.03, 0.05);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.17, 0.04), std(0xc9ccd2, { metalness: 0.8 }));
+      post.position.set(sx, 0.1, 0);
+      g.add(run, post);
+    }
+    g.rotation.y = r() * 6.28;
   } else if (type === 'paint') {
     [[-0.25, 0xf6efe2, 1.5], [0.25, 0x2f6fb3, 1.9]].forEach(([dx, c, y]) => {
       const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 3.2 - y, 6), std(0xe8e0cc));

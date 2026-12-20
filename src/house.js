@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LEVEL } from './level.js?v=20261220193241';
-import * as tex from './textures.js?v=20261220193241';
+import { LEVEL } from './level.js?v=20261220194425';
+import * as tex from './textures.js?v=20261220194425';
 
 export const WALL_H = 3.2;
 // The whole house is built at this scale: rooms, doors and furniture are 15%
@@ -72,7 +72,7 @@ export function stepTo(colliders, x, z, y, f, r) {
   const l = levelAt(x, z, f);
   if (Math.abs(l.y - y) > 0.45) return null;
   // upstairs, the treehouse and the roof only have floor where a room (or a ramp) is: no walking on air
-  if ((l.floor === 1 || l.floor === 2) && !rampAt(x, z, f) && !roomAt(x, z, l.floor)) return null;
+  if ((l.floor === 1 || l.floor === 2 || LEVEL === 3) && !rampAt(x, z, f) && !roomAt(x, z, l.floor)) return null;
   for (const c of colliders) {
     if (c.floor === l.floor && !c.burglarOnly && x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) return null;
   }
@@ -1145,12 +1145,150 @@ export function buildHouse(scene, quality = 'high') {
     floor = 0; base = root; shadows = true;
   }
 
+  // ================= Level 3: Christmas Eve in the street =================
+  // Kevin is outside now. Across the street: the neighbours' house with a garage (the burglars want
+  // to break in there), a little lit church to hide in, and the house of the neighbour with the shovel.
+  let streetInfo = null;
+  if (LEVEL === 3) {
+    floor = 0; base = root; shadows = true;
+    const brickRed = tex.brick();
+    const siding = std(0xd8cdb8, { roughness: 0.85 }), roofMat = std(0x3b2a2a, { roughness: 0.9 });
+    const trim = std(0xf2ece0, { roughness: 0.7 }), winGlow = glow(0xffc27a, 1.8);
+    const concrete = std(0x8a8782, { roughness: 0.95 });
+    // sidewalks along the street
+    for (const z of [23.3, 31.7]) { const sw = mesh(new THREE.PlaneGeometry(44, 1.4), concrete, 11, 0.0, z, root, false); sw.rotation.x = -Math.PI / 2; sw.receiveShadow = true; }
+    // snow banks around the edge of the play area
+    const bank = (x, z, w, d) => { const b = mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.snow, x, 0, z, root, false); b.scale.set(w / 2, 0.55, d / 2); b.receiveShadow = true; };
+    for (let z = 16; z <= 44; z += 2.6) { bank(-9.6, z, 2.2, 3); bank(31.6, z, 2.2, 3); }
+    for (let x = -8; x <= 30; x += 2.8) bank(x, 44.6, 3.2, 2);
+    // the trees in the front yard: you can hide behind them
+    addCollider(3, 19, 1.0, 1.0, { cover: true });
+    addCollider(16, 20, 0.9, 0.9, { cover: true });
+    // a gable roof over a box
+    const gable = (x0, x1, z0, z1, y, h, mat) => {
+      const w = x1 - x0, d = z1 - z0, L = Math.hypot(d / 2, h) + 0.3;
+      for (const s of [-1, 1]) {
+        const r = box(w + 0.6, 0.18, L, mat, (x0 + x1) / 2, 0, (z0 + z1) / 2 + s * d / 4);
+        r.position.y = y + h / 2; r.rotation.x = s * Math.atan2(h, d / 2);
+      }
+      const tri = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, h)]);
+      for (const x of [x0, x1]) { const t = mesh(new THREE.ShapeGeometry(tri), siding, x, y, (z0 + z1) / 2); t.rotation.y = Math.PI / 2; t.material.side = THREE.DoubleSide; }
+    };
+    const window_ = (x, y, z, w = 1.0, h = 1.2, face = -1) => {
+      box(w + 0.16, h + 0.16, 0.06, trim, x, y - 0.08, z + face * 0.02);
+      box(w, h, 0.07, winGlow, x, y, z + face * 0.04);
+    };
+    const lightString = (x0, x1, z, y) => {
+      const grp = new THREE.Group(); grp.userData.dynamic = true; root.add(grp);
+      const geo = new THREE.SphereGeometry(0.06, 8, 6);
+      for (let i = 0, n = Math.round((x1 - x0) / 0.45); i <= n; i++) {
+        const m = glow([0xff4040, 0x40ff70, 0x4da6ff, 0xffd34d, 0xff8ad8][i % 5], 4);
+        mesh(geo, m, x0 + (x1 - x0) * i / n, y - Math.sin(i / n * Math.PI * 6) ** 2 * 0.12, z, grp, false);
+        twinkles.push({ m, color: m.color.clone(), phase: i * 1.3 });
+      }
+    };
+    const wreath = (x, y, z) => { const w = mesh(new THREE.TorusGeometry(0.28, 0.09, 8, 18), M.needle, x, y, z, root, false); mesh(new THREE.SphereGeometry(0.07, 8, 6), M.red, x, y - 0.28, z + -0.05, root, false); return w; };
+
+    // ---------- the neighbours' house (the burglars' target) ----------
+    box(11, 3.4, 9, brickRed, 9.5, 0, 38.5);
+    gable(4, 15, 34, 43, 3.4, 2.4, roofMat);
+    addCollider(9.5, 38.5, 11, 9, { wall: true });
+    window_(6.2, 1.7, 33.98); window_(13, 1.7, 33.98);
+    rbox(1.3, 2.3, 0.12, 0.03, std(0x6e1a1e, { roughness: 0.5 }), 10, 0, 33.95); // front door
+    cyl(0.04, 0.04, 0.04, M.brass, 10.45, 1.1, 33.86, root, 8);
+    wreath(10, 2.0, 33.86);
+    rbox(2.2, 0.18, 1.2, 0.04, concrete, 10, 0, 33.3); // step
+    const porch = pointLight(0xffc27a, 5, 10, 2.9, 33.3, { distance: 8, outside: true });
+    lightString(4, 15, 33.85, 3.35);
+    // the garage on the east side; its door can be shut with the remote
+    const gx0 = 15, gx1 = 20.5, gz0 = 34, gz1 = 43;
+    box(0.3, 3.0, gz1 - gz0, siding, gx1 - 0.15, 0, (gz0 + gz1) / 2); addCollider(gx1 - 0.15, (gz0 + gz1) / 2, 0.3, gz1 - gz0, { wall: true });
+    box(gx1 - gx0, 3.0, 0.3, siding, (gx0 + gx1) / 2, 0, gz1 - 0.15); addCollider((gx0 + gx1) / 2, gz1 - 0.15, gx1 - gx0, 0.3, { wall: true });
+    box(0.6, 3.0, 0.3, siding, gx0 + 0.3, 0, gz0 + 0.15); box(0.6, 3.0, 0.3, siding, gx1 - 0.3, 0, gz0 + 0.15);
+    addCollider(gx0 + 0.3, gz0 + 0.15, 0.6, 0.3, { wall: true }); addCollider(gx1 - 0.3, gz0 + 0.15, 0.6, 0.3, { wall: true });
+    box(gx1 - gx0, 0.6, 0.3, siding, (gx0 + gx1) / 2, 2.4, gz0 + 0.15);
+    box(gx1 - gx0 + 0.4, 0.16, gz1 - gz0 + 0.4, roofMat, (gx0 + gx1) / 2, 3.0, (gz0 + gz1) / 2);
+    const gfloor = mesh(new THREE.PlaneGeometry(gx1 - gx0 - 0.3, gz1 - gz0 - 0.3), concrete, (gx0 + gx1) / 2, 0.006, (gz0 + gz1) / 2, root, false); gfloor.rotation.x = -Math.PI / 2;
+    const drive = mesh(new THREE.PlaneGeometry(4.6, 2.6), concrete, (gx0 + gx1) / 2, 0.003, 32.7, root, false); drive.rotation.x = -Math.PI / 2;
+    // inside: shelves, a workbench and the inner door the burglars go for
+    for (const y of [0.5, 1.2, 1.9]) box(0.45, 0.05, 3, std(0x6b4a2e), gx1 - 0.55, y, 39);
+    addCollider(gx1 - 0.55, 39, 0.5, 3);
+    rbox(1.0, 2.1, 0.1, 0.03, std(0x8a6440), gx0 + 0.06, 0, 39.5).rotation.y = Math.PI / 2;
+    pointLight(0xfff0c8, 3, (gx0 + gx1) / 2, 2.6, 38.5, { distance: 8, outside: true });
+    const garageDoor = new THREE.Group();
+    garageDoor.userData.dynamic = true;
+    garageDoor.position.set((gx0 + gx1) / 2, 0, gz0 + 0.12);
+    root.add(garageDoor);
+    for (let i = 0; i < 4; i++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(gx1 - gx0 - 1.2, 0.58, 0.08), std(0xe8e2d4, { roughness: 0.6 }));
+      p.position.y = 0.3 + i * 0.6; p.castShadow = true; garageDoor.add(p);
+    }
+    garageDoor.position.y = 2.3; // open: rolled up under the lintel
+    garageDoor.scale.y = 0.12;
+
+    // ---------- the little church: you can hide inside ----------
+    const cx0 = -8.5, cx1 = -1.5, cz0 = 33.5, cz1 = 43;
+    const stoneW = std(0xcfc6b6, { roughness: 0.95 });
+    const wallC = (x0, z0, x1, z1) => {
+      const w = Math.max(0.3, x1 - x0), d = Math.max(0.3, z1 - z0);
+      box(w, 3.6, d, stoneW, (x0 + x1) / 2, 0, (z0 + z1) / 2);
+      addCollider((x0 + x1) / 2, (z0 + z1) / 2, w, d, { wall: true });
+    };
+    wallC(cx0, cz1 - 0.3, cx1, cz1); // back
+    wallC(cx0, cz0, cx0 + 0.3, cz1); wallC(cx1 - 0.3, cz0, cx1, cz1); // sides
+    wallC(cx0, cz0, -5.6, cz0 + 0.3); wallC(-3.9, cz0, cx1, cz0 + 0.3); // front, with the door opening
+    box(1.7, 0.8, 0.3, stoneW, -4.75, 2.8, cz0 + 0.15);
+    addCollider(-4.75, cz0 + 0.15, 1.7, 0.3, { burglarOnly: true }); // the burglars do not dare to go in
+    gable(cx0, cx1, cz0, cz1, 3.6, 2.6, roofMat);
+    box(0.9, 5.5, 0.9, stoneW, -4.75, 3.6, cz0 + 0.6); // bell tower
+    mesh(new THREE.ConeGeometry(0.75, 2.2, 4), roofMat, -4.75, 9.1 + 1.1, cz0 + 0.6).rotation.y = Math.PI / 4;
+    box(0.1, 0.7, 0.1, M.brass, -4.75, 11.3, cz0 + 0.6); box(0.45, 0.1, 0.1, M.brass, -4.75, 11.75, cz0 + 0.6);
+    for (const x of [-7.2, -2.8]) { box(0.7, 1.6, 0.06, glow(0x6fa8ff, 1.4), x, 1.6, cz0 - 0.02); box(0.7, 1.6, 0.06, glow(0xffb347, 1.4), x, 1.6, cz0 + 0.33); }
+    for (const z of [36, 39.5]) for (const x of [cx0 - 0.02, cx1 + 0.02]) box(0.06, 1.6, 0.7, glow(0xff6a6a, 1.4), x, 1.6, z);
+    const cfloor = mesh(new THREE.PlaneGeometry(cx1 - cx0 - 0.6, cz1 - cz0 - 0.6), tex.woodFloor(6, 9), (cx0 + cx1) / 2, 0.006, (cz0 + cz1) / 2, root, false); cfloor.rotation.x = -Math.PI / 2;
+    for (let z = 36; z <= 40.5; z += 1.5) for (const x of [-6.6, -3.4]) { rbox(2.0, 0.5, 0.5, 0.04, std(0x6b4a2e), x, 0, z); addCollider(x, z, 2.0, 0.5); }
+    rbox(1.4, 1.0, 0.7, 0.05, M.cream, -5, 0, 42.1); addCollider(-5, 42.1, 1.4, 0.7);
+    for (const x of [-5.4, -4.6]) { cyl(0.05, 0.05, 0.35, M.cream, x, 1.0, 42.1, root, 8); mesh(new THREE.SphereGeometry(0.05, 8, 6), glow(0xffd58a, 5), x, 1.42, 42.1, root, false); }
+    pointLight(0xffc98a, 6, -5, 2.8, 39, { distance: 11, outside: true });
+    pointLight(0xffc27a, 3, -4.75, 2.6, 32.6, { distance: 6, outside: true });
+
+    // ---------- the house of the neighbour with the shovel ----------
+    box(7, 3.2, 8, siding, 26.5, 0, 39.5);
+    gable(23, 30, 35.5, 43.5, 3.2, 2.0, roofMat);
+    addCollider(26.5, 39.5, 7, 8, { wall: true });
+    window_(24.6, 1.7, 35.48); window_(28.4, 1.7, 35.48);
+    rbox(1.1, 2.2, 0.1, 0.03, std(0x1f4a35), 26.5, 0, 35.45);
+    wreath(26.5, 1.9, 35.36);
+    lightString(23, 30, 35.35, 3.15);
+
+    // ---------- parked cars: cover for Kevin (and for them) ----------
+    const car = (x, z, color) => {
+      const g = group(x, z);
+      const paint = std(color, { roughness: 0.35, metalness: 0.4 });
+      rbox(4.2, 0.75, 1.75, 0.15, paint, 0, 0.3, 0, g);
+      rbox(2.3, 0.6, 1.55, 0.12, paint, -0.2, 1.02, 0, g);
+      box(2.1, 0.45, 1.58, std(0x223040, { roughness: 0.1, metalness: 0.5 }), -0.2, 1.08, 0, g);
+      for (const [wx, wz] of [[1.35, 0.8], [-1.35, 0.8], [1.35, -0.8], [-1.35, -0.8]]) { const w = cyl(0.36, 0.36, 0.25, M.black, wx, 0.36, wz, g, 14); w.rotation.x = Math.PI / 2; w.position.y = 0.36; }
+      box(3.8, 0.12, 1.5, M.snow, -0.1, 1.62, 0, g);
+      addCollider(x, z, 4.3, 1.85, { cover: true });
+    };
+    car(2.5, 25.3, 0x8e1f26); car(14.5, 25.3, 0x2c5a3c); car(22, 29.8, 0x2f4f8a);
+    // more street lamps and a mailbox
+    const lampPost3 = std(0x1c1c1c, { metalness: 0.6 });
+    for (const [x, z] of [[-3, 32.4], [12, 32.4], [27, 32.4], [29, 23.6]]) { cyl(0.06, 0.08, 3, lampPost3, x, 0, z); mesh(new THREE.SphereGeometry(0.2, 16, 10), glow(0xffd58a, 4), x, 3.1, z, root, false); }
+    rbox(0.5, 0.45, 0.7, 0.15, std(0x2f4f8a), 12.6, 1.0, 32.8); cyl(0.05, 0.05, 1.0, lampPost3, 12.6, 0, 32.8);
+
+    streetInfo = { garageDoor, garage: { x0: gx0 + 0.6, x1: gx1 - 0.6, z0: gz0 - 1.0, z1: gz0 + 1.2 } };
+    floor = 0; base = root; shadows = true;
+  }
+
 
   const drawCalls = mergeStatic(root) + mergeStatic(up) + (roof ? mergeStatic(roof) : 0) + (cellar ? mergeStatic(cellar) : 0);
   // Hand out everything game logic uses in world (scaled) coordinates.
   for (const c of colliders) { c.minX *= S; c.maxX *= S; c.minZ *= S; c.maxZ *= S; }
   for (const w of walls) { w.fixed *= S; w.min *= S; w.max *= S; }
-  return { colliders, walls, lights, twinkles, doors, flames, drawCalls, upper: up, root, roof, cellar, pit, zip };
+  if (streetInfo) { const g = streetInfo.garage; for (const k of ['x0', 'x1', 'z0', 'z1']) g[k] *= S; }
+  return { colliders, walls, lights, twinkles, doors, flames, drawCalls, upper: up, root, roof, cellar, pit, zip, street: streetInfo };
 }
 
 // Performance: merge every static mesh that shares a material into one mesh,
@@ -1199,6 +1337,15 @@ const AREAS = [
     { id: 'boiler', name: 'Ketelruimte', x0: 12, x1: 20, z0: 9.5, z1: 14 },
   ],
 ];
+if (LEVEL === 3) {
+  // the street: the church first, so inside it counts as the church; the houses are solid
+  AREAS[0] = [
+    { id: 'church', name: 'Het kerkje', x0: -8.2, x1: -1.8, z0: 33.8, z1: 42.7 },
+    { id: 'garage', name: 'Garage van de buren', x0: 15.3, x1: 20.2, z0: 34.3, z1: 42.7, outside: true },
+    { id: 'street', name: 'De straat', x0: -9, x1: 31, z0: 14.4, z1: 44, outside: true },
+  ];
+  AREAS[1] = [];
+}
 if (LEVEL === 2) {
   AREAS[0] = [...ROOMS, { id: 'garden', name: 'Achtertuin', x0: -1, x1: 21, z0: -15, z1: 0 }];
   AREAS[1] = [...UP_ROOMS, { id: 'treehouse', name: 'Boomhut', x0: 1.5, x1: 4.5, z0: -11.5, z1: -8.5 }];

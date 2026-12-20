@@ -278,7 +278,7 @@ export function buildHouse(scene, quality = 'high') {
 
   // ---------- Living room ----------
   const rugMat = tex.rug();
-  const rugMesh = mesh(new THREE.PlaneGeometry(4.2, 3.1), rugMat, 4, 0.014, 8.3, root, false);
+  const rugMesh = mesh(new THREE.PlaneGeometry(4.2, 3.1), rugMat, 4.2, 0.014, 8.8, root, false);
   rugMesh.rotation.x = -Math.PI / 2;
   rugMesh.receiveShadow = true;
 
@@ -347,7 +347,7 @@ export function buildHouse(scene, quality = 'high') {
   pointLight(0xffc27a, 4, 1.6, 1.6, 12.0, { distance: 6, outside: true });
 
   // Green chesterfield sofa facing south.
-  const sofa = group(4, 6.0);
+  const sofa = group(4.2, 7.0); // well clear of the den door, so you can walk behind it
   rbox(3.0, 0.42, 0.95, 0.08, M.green, 0, 0.1, 0, sofa);
   rbox(3.0, 0.62, 0.28, 0.1, M.green, 0, 0.42, -0.34, sofa);
   [-1, 0, 1].forEach(i => rbox(0.92, 0.16, 0.72, 0.07, M.green, i * 0.95, 0.5, 0.08, sofa));
@@ -358,16 +358,16 @@ export function buildHouse(scene, quality = 'high') {
   });
   [[-1.4, -0.4], [1.4, -0.4], [-1.4, 0.4], [1.4, 0.4]].forEach(([x, z]) => cyl(0.04, 0.03, 0.1, M.darkWood, x, 0, z, sofa));
   [[-0.9, 0.2, M.red], [0.9, 0.3, M.cream]].forEach(([x, rot, mat]) => { const c = rbox(0.42, 0.42, 0.14, 0.06, mat, x, 0.62, -0.12, sofa); c.rotation.set(-0.2, rot, 0); });
-  addCollider(4, 6.0, 3.2, 1.0);
+  addCollider(4.2, 7.0, 3.2, 1.0);
 
   // Coffee table with tapered legs.
-  const ct = group(4, 8.0);
+  const ct = group(4.2, 8.7);
   rbox(1.6, 0.07, 0.8, 0.03, M.mahogany, 0, 0.4, 0, ct);
   box(1.5, 0.06, 0.7, M.darkWood, 0, 0.34, 0, ct);
   [[-0.7, -0.32], [0.7, -0.32], [-0.7, 0.32], [0.7, 0.32]].forEach(([x, z]) => leg(0.4, M.darkWood, x, z, ct));
   rbox(0.25, 0.05, 0.18, 0.01, M.red, -0.3, 0.47, 0.05, ct);
   cyl(0.07, 0.05, 0.12, M.cream, 0.4, 0.47, -0.1, ct);
-  addCollider(4, 8.0, 1.6, 0.8);
+  addCollider(4.2, 8.7, 1.6, 0.8);
 
   // Red wingback armchairs.
   const armchair = (x, z, rot) => {

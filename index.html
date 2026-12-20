@@ -119,7 +119,7 @@
       </li>
     </ol>
     <button id="start-btn" class="big-btn" type="button">Speel</button>
-    <p class="hint">Of druk op spatie. Speel met geluid aan voor de beste sfeer.</p>
+    <p class="hint">Of druk op spatie. Speel met geluid aan voor de beste sfeer. <button id="song-btn2" class="link-btn" type="button">Eigen muziek kiezen</button></p>
   </div>
 </div>
 
@@ -129,6 +129,10 @@
     <div class="menu">
       <button id="resume-btn" class="big-btn" type="button">Verder spelen</button>
       <button id="sound-btn" class="ghost-btn" type="button">Geluid: aan</button>
+      <button id="song-btn" class="ghost-btn" type="button">Eigen muziek kiezen</button>
+      <button id="song-clear" class="ghost-btn" type="button" hidden>Terug naar de gewone muziek</button>
+      <p id="song-name" class="song-name" hidden></p>
+      <input id="song-file" type="file" accept="audio/*" hidden>
       <button id="restart-btn" class="ghost-btn" type="button">Opnieuw beginnen</button>
     </div>
   </div>

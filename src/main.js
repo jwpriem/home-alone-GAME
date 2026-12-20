@@ -8,7 +8,7 @@ import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js';
 import { createNav } from './nav.js';
 import { createBurglars } from './burglars.js';
 import { createKevin } from './kevin.js';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio } from './audio.js';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -518,6 +518,31 @@ $('resume-btn').addEventListener('click', () => setPaused(false));
 $('pause-btn').addEventListener('click', () => setPaused(true));
 $('mute-btn').addEventListener('click', () => setMute(toggleMute()));
 $('sound-btn').addEventListener('click', () => setMute(toggleMute()));
+
+// Your own music: a song file from your computer, kept in this browser only.
+function showSong(name) {
+  $('song-name').hidden = !name;
+  $('song-name').textContent = name ? `Speelt: ${name}` : '';
+  $('song-clear').hidden = !name;
+  $('song-btn').textContent = name ? 'Ander liedje kiezen' : 'Eigen muziek kiezen';
+  $('song-btn2').textContent = name ? `Eigen muziek: ${name}` : 'Eigen muziek kiezen';
+}
+const pickSong = () => $('song-file').click();
+$('song-btn').addEventListener('click', pickSong);
+$('song-btn2').addEventListener('click', pickSong);
+$('song-file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  await setOwnSong(f);
+  showSong(f.name);
+  e.target.value = '';
+});
+$('song-clear').addEventListener('click', async () => {
+  await clearOwnSong();
+  showSong(null);
+  if (phase === 'prep') setMusic('calm'); else if (phase === 'night') setMusic('night');
+});
+loadOwnSong().then(showSong);
 $('keys-toggle').addEventListener('click', () => $('keys-panel').classList.toggle('closed'));
 addEventListener('blur', () => (phase === 'prep' || phase === 'night') && setPaused(true));
 $('cam-btn').addEventListener('click', () => setCamMode(CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % 3]));

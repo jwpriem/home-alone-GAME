@@ -174,3 +174,7 @@ body[data-cam="top"] .cam3d, body:not([data-cam="top"]) .camtop { display: none;
 #crosshair { display: none; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: rgba(246, 239, 226, 0.85); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4); }
 body[data-cam="first"] #crosshair { display: block; }
 #look-hint { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 16px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+
+/* own music picker */
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--amber); text-decoration: underline; cursor: pointer; }
+.song-name { margin: 0; font-size: 0.85rem; opacity: 0.75; text-align: center; }

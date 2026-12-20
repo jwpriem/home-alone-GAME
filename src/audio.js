@@ -22,6 +22,7 @@ export function initAudio() {
   sfxGain.connect(master);
   nextTime = ctx.currentTime + 0.1;
   timer = setInterval(schedule, 50);
+  connectOwn();
 }
 
 export const isMuted = () => muted;
@@ -31,9 +32,65 @@ export function toggleMute() {
   if (master) master.gain.setTargetAtTime(muted ? 0 : 0.8, ctx.currentTime, 0.05);
   return muted;
 }
-export function setMusic(m) { mode = m; step = 0; }
+export function setMusic(m) { mode = m; step = 0; if (own) m ? own.play().catch(() => {}) : own.pause(); }
+
+// ---------- your own music ----------
+// A song picked from your own computer. It stays in this browser (IndexedDB)
+// and is never uploaded anywhere.
+let own = null, ownNode = null, ownUrl = null;
+const DB = () => new Promise((res, rej) => {
+  const r = indexedDB.open('ha-music', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('songs');
+  r.onsuccess = () => res(r.result);
+  r.onerror = () => rej(r.error);
+});
+async function dbDo(mode, fn) {
+  const db = await DB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('songs', mode);
+    const req = fn(tx.objectStore('songs'));
+    tx.oncomplete = () => res(req.result);
+    tx.onerror = () => rej(tx.error);
+  });
+}
+function useSong(blob) {
+  if (ownUrl) URL.revokeObjectURL(ownUrl);
+  ownUrl = URL.createObjectURL(blob);
+  if (!own) { own = new Audio(); own.loop = true; }
+  own.src = ownUrl;
+  connectOwn();
+  if (mode) own.play().catch(() => {});
+}
+function connectOwn() {
+  if (!own || !ctx || ownNode) return;
+  ownNode = ctx.createMediaElementSource(own);
+  const g = ctx.createGain();
+  g.gain.value = 1.6; // musicGain is tuned for the soft built-in tune
+  ownNode.connect(g).connect(musicGain);
+}
+export const ownSongName = () => (own ? own.dataset.name : null);
+export async function setOwnSong(file) {
+  useSong(file);
+  own.dataset.name = file.name;
+  try { await dbDo('readwrite', s => s.put({ blob: file, name: file.name }, 'song')); } catch { /* private mode: only for this visit */ }
+}
+export async function loadOwnSong() {
+  try {
+    const rec = await dbDo('readonly', s => s.get('song'));
+    if (rec) { useSong(rec.blob); own.dataset.name = rec.name; }
+  } catch { /* no stored song */ }
+  return ownSongName();
+}
+export async function clearOwnSong() {
+  if (own) { own.pause(); own.removeAttribute('src'); own.load(); own.dataset.name = ''; }
+  own = null; ownNode = null;
+  try { await dbDo('readwrite', s => s.delete('song')); } catch { /* ignore */ }
+}
 export function setTension(v) { tension = v; }
-export function pauseAudio(p) { if (ctx) p ? ctx.suspend() : ctx.resume(); }
+export function pauseAudio(p) {
+  if (ctx) p ? ctx.suspend() : ctx.resume();
+  if (own && mode) p ? own.pause() : own.play().catch(() => {});
+}
 
 // ---------- building blocks ----------
 function tone(freq, t, dur, { type = 'sine', vol = 0.3, out = sfxGain, attack = 0.005, slide = 0 } = {}) {
@@ -50,14 +107,19 @@ function tone(freq, t, dur, { type = 'sine', vol = 0.3, out = sfxGain, attack = 
   o.stop(t + dur + 0.05);
 }
 
+// One shared second of white noise, played from a random spot: making a new
+// buffer for every hi-hat would feed the garbage collector and cause hitches.
+let noiseBuf = null;
 function noise(t, dur, { vol = 0.3, freq = 1000, q = 1, type = 'bandpass', out = sfxGain } = {}) {
   if (!ctx) return;
-  const len = Math.ceil(ctx.sampleRate * dur);
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  if (!noiseBuf) {
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
   const src = ctx.createBufferSource();
-  src.buffer = buf;
+  src.buffer = noiseBuf;
+  src.loop = true;
   const f = ctx.createBiquadFilter();
   f.type = type;
   f.frequency.value = freq;
@@ -66,7 +128,8 @@ function noise(t, dur, { vol = 0.3, freq = 1000, q = 1, type = 'bandpass', out =
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(f).connect(g).connect(out);
-  src.start(t);
+  src.start(t, Math.random() * 0.9);
+  src.stop(t + dur + 0.05);
 }
 
 const bell = (f, t, vol = 0.12) => {
@@ -76,18 +139,47 @@ const bell = (f, t, vol = 0.12) => {
 const N = s => 440 * 2 ** ((s - 9) / 12); // semitones from C4
 
 // ---------- music ----------
-// Calm: a cosy bell arpeggio (C, Am, F, G). Night: a sneaky bass line that speeds up with danger.
-const CHORDS = [[0, 4, 7], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2]];
+// Soft electric-piano voice: a warm triangle with a quiet octave on top.
+function piano(f, t, vol) {
+  tone(f, t, 1.4, { type: 'triangle', vol, out: musicGain, attack: 0.004 });
+  tone(f * 2, t, 0.6, { type: 'sine', vol: vol * 0.35, out: musicGain, attack: 0.004 });
+}
+function kick(t, v = 1) {
+  tone(120, t, 0.35, { type: 'sine', vol: 0.55 * v, out: musicGain, attack: 0.002, slide: 0.3 });
+}
+function snare(t) {
+  noise(t, 0.18, { vol: 0.16, freq: 1800, q: 0.7, out: musicGain });
+  tone(190, t, 0.1, { type: 'triangle', vol: 0.12, out: musicGain, attack: 0.002, slide: 0.7 });
+}
+// Four bars: chord voicing, a melody note on some sixteenths, and the bass root.
+const mel = o => { const a = new Array(16).fill(null); for (const k in o) a[k] = o[k]; return a; };
+const HIPHOP = [
+  { chord: [0, 4, 7, 11], bass: -15, melody: mel({ 3: 16, 6: 14, 10: 12, 14: 11 }) },
+  { chord: [5, 9, 12, 16], bass: -10, melody: mel({ 3: 17, 6: 16, 10: 12, 13: 9 }) },
+  { chord: [4, 9, 12, 16], bass: -19, melody: mel({ 2: 16, 6: 14, 9: 12, 12: 9, 14: 12 }) },
+  { chord: [2, 5, 8, 11], bass: -20, melody: mel({ 3: 14, 6: 11, 10: 8, 14: 11 }) },
+];
+// Calm: the boom-bap groove above. Night: a sneaky bass line that speeds up with danger.
 function schedule() {
-  if (!ctx || !mode) { if (ctx) nextTime = ctx.currentTime + 0.1; return; }
+  if (!ctx || !mode || own) { if (ctx) nextTime = ctx.currentTime + 0.1; return; }
   while (nextTime < ctx.currentTime + 0.2) {
     if (mode === 'calm') {
-      const beat = 0.24;
-      const chord = CHORDS[Math.floor(step / 8) % 4];
-      const n = chord[[0, 1, 2, 1, 0, 2, 1, 2][step % 8]] + 12;
-      bell(N(n), nextTime, 0.09);
-      if (step % 8 === 0) tone(N(chord[0] - 12), nextTime, 1.8, { type: 'triangle', vol: 0.1, out: musicGain });
-      nextTime += beat;
+      // "Kevin's Beat": an original laid-back 90s boom-bap groove at 90 BPM,
+      // a mellow piano loop over Am9, Dm9, Fmaj7 and E7(b9).
+      const sixteenth = 60 / 90 / 4;
+      const i = step % 16, bar = Math.floor(step / 16) % 4;
+      const t = nextTime + (i % 2 ? sixteenth * 0.22 : 0); // swing
+      const c = HIPHOP[bar];
+      if (i === 0) c.chord.forEach((n, j) => piano(N(n), t + j * 0.012, 0.07)); // a rolled chord
+      if (i === 8 && bar % 2) c.chord.slice(1).forEach(n => piano(N(n), t, 0.04));
+      const m = c.melody[i];
+      if (m != null) piano(N(m), t, 0.085);
+      if (i === 0 || i === 7 || i === 10) tone(N(c.bass), t, i === 0 ? 0.9 : 0.4, { type: 'sine', vol: 0.3, out: musicGain, attack: 0.01 });
+      if (i === 0 || i === 10 || (i === 7 && bar === 3)) kick(t, i === 7 ? 0.5 : 1);
+      if (i === 4 || i === 12) snare(t);
+      if (i % 2 === 0) noise(t, i === 14 ? 0.2 : 0.035, { vol: i % 4 ? 0.025 : 0.04, freq: 8000, type: 'highpass', out: musicGain });
+      if (Math.random() < 0.08) noise(t, 0.01, { vol: 0.02, freq: 3000, q: 4, out: musicGain }); // vinyl crackle
+      nextTime += sixteenth;
     } else {
       const beat = 0.32 - tension * 0.13;
       const line = [0, 0, 3, 0, 5, 3, 0, -2];

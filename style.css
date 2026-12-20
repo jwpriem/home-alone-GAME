@@ -282,3 +282,12 @@ body.level3 .not-level3 { display: none !important; }
 #break-panel { display: none; position: fixed; left: 50%; top: 104px; transform: translateX(-50%); width: 240px; text-align: center; padding: 8px 12px; }
 #break-panel .hint { display: none; }
 body.night.level3 #break-panel { display: block; }
+
+/* level 1 intro: film bars, a caption and a skip button */
+#intro { position: fixed; inset: 0; pointer-events: none; z-index: 15; }
+#intro::before, #intro::after { content: ''; position: absolute; left: 0; right: 0; height: 11vh; background: #05070c; animation: fade-in 0.6s ease; }
+#intro::before { top: 0; } #intro::after { bottom: 0; }
+#intro-caption { position: absolute; left: 50%; bottom: calc(11vh + 22px); transform: translateX(-50%); width: min(90vw, 760px); margin: 0; text-align: center; font: 800 clamp(18px, 2.6vw, 28px) Nunito, sans-serif; color: var(--ivory); text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85); }
+#intro-caption.show { animation: fade-in 0.7s ease; }
+#intro-skip { position: absolute; right: 22px; top: calc(11vh + 16px); z-index: 1; pointer-events: auto; font: 800 15px Nunito, sans-serif; color: var(--ivory); background: rgba(13, 26, 46, 0.7); border: 1px solid var(--line); border-radius: 999px; padding: 9px 16px; cursor: pointer; }
+body.cinema #start, body.cinema #hud { display: none; }

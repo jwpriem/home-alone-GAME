@@ -3,17 +3,18 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVEL, MAX_LEVEL } from './level.js?v=20261220194425';
-import * as account from './account.js?v=20261220194425';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220194425';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220194425';
-import { createNav } from './nav.js?v=20261220194425';
-import { createBurglars } from './burglars.js?v=20261220194425';
-import { createKevin } from './kevin.js?v=20261220194425';
-import { createSnowballs } from './snow.js?v=20261220194425';
-import { createStreet } from './street.js?v=20261220194425';
-import { setupTouch } from './touch.js?v=20261220194425';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261220194425';
+import { LEVEL, MAX_LEVEL } from './level.js?v=20261220202327';
+import * as account from './account.js?v=20261220202327';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220202327';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220202327';
+import { createNav } from './nav.js?v=20261220202327';
+import { createBurglars } from './burglars.js?v=20261220202327';
+import { createKevin } from './kevin.js?v=20261220202327';
+import { createSnowballs } from './snow.js?v=20261220202327';
+import { createStreet } from './street.js?v=20261220202327';
+import { createIntro } from './intro.js?v=20261220202327';
+import { setupTouch } from './touch.js?v=20261220202327';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261220202327';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -170,6 +171,7 @@ addEventListener('keydown', e => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
   if (phase === 'title' && (e.code === 'Space' || e.code === 'Enter')) return start();
+  if (phase === 'intro' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) return endIntro();
   if (e.code === 'KeyM') return setMute(toggleMute());
   if ((e.code === 'Escape' || e.code === 'KeyP') && (phase === 'prep' || phase === 'night')) return setPaused(!paused);
   if (e.code === 'KeyH') return $('keys-panel').classList.toggle('closed');
@@ -374,9 +376,39 @@ function start() {
   if (phase !== 'title' || !$('auth').hidden || !$('board').hidden || !$('admin').hidden || LEVEL > account.state.maxLevel) return;
   initAudio();
   setMusic('calm');
-  phase = 'prep';
   document.body.classList.remove('title');
   $('start').hidden = true;
+  // level 1 opens with the family leaving in a taxi
+  if (LEVEL === 1) {
+    phase = 'intro';
+    intro = createIntro(scene);
+    $('intro').hidden = false;
+    document.body.classList.add('cinema');
+    return;
+  }
+  beginPrep();
+}
+let intro = null;
+function endIntro() {
+  if (phase !== 'intro') return;
+  intro.dispose();
+  intro = null;
+  $('intro').hidden = true;
+  document.body.classList.remove('cinema');
+  beginPrep();
+}
+function updateIntro(dt) {
+  if (phase !== 'intro') return null;
+  const r = intro.update(dt);
+  if ($('intro-caption').textContent !== r.caption) {
+    $('intro-caption').textContent = r.caption;
+    $('intro-caption').classList.remove('show'); void $('intro-caption').offsetWidth; $('intro-caption').classList.add('show');
+  }
+  if (r.done) { endIntro(); return null; }
+  return r;
+}
+function beginPrep() {
+  phase = 'prep';
   $('hud').hidden = false;
   refreshTraps();
   setCamMode('top'); // the angled view from above is the default; V switches
@@ -997,6 +1029,7 @@ if (LEVEL === 3) {
 }
 $('last-trap-key').textContent = TRAPS.length;
 $('start-btn').addEventListener('click', start);
+tap($('intro-skip'), endIntro);
 tap($('ready-btn'), () => phase === 'prep' && arrive());
 $('again-btn').addEventListener('click', () => location.reload());
 $('restart-btn').addEventListener('click', () => location.reload());
@@ -1137,7 +1170,7 @@ function updateWalls(dt) {
   for (const w of house.walls) {
     const inFront = w.floor === floor && (w.alongX ? w.fixed > z + 0.3 : w.fixed > x + 0.3);
     // on the title screen the whole house is a dollhouse with low walls
-    const target = phase === 'title' ? Math.min(w.fullH, 1.1) : camMode !== 'top' ? w.fullH : inFront ? LOW : w.fullH;
+    const target = (phase === 'title' || phase === 'intro') ? Math.min(w.fullH, 1.1) : camMode !== 'top' ? w.fullH : inFront ? LOW : w.fullH;
     const before = w.h;
     w.h += (target - w.h) * Math.min(1, dt * 8);
     if (Math.abs(w.h - target) < 0.005) w.h = target;
@@ -1315,13 +1348,14 @@ function frame() {
   updateWalls(rawDt);
 
   // Camera: a slow sweep over the house on the title screen, then follows Kevin.
-  const title = phase === 'title';
+  const cine = updateIntro(rawDt);
+  const title = phase === 'title' || phase === 'intro';
   if (title || camMode === 'top') {
     cam = camera;
-    const want = title ? 19 * S : 13;
+    const want = cine ? 11 : title ? 19 * S : 13;
     if (Math.abs(viewSize - want) > 0.01 && !zoomed) { viewSize += (want - viewSize) * Math.min(1, rawDt * 2); fitCameras(); }
-    const focus = title ? new THREE.Vector3(10 * S, 0, (LEVEL === 3 ? 30 : 7) * S) : new THREE.Vector3(kevin.state.x, kevin.state.y + 0.6, kevin.state.z);
-    camTarget.lerp(focus, Math.min(1, rawDt * (title ? 1 : 5)));
+    const focus = cine ? (cine.focus || new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z)) : title ? new THREE.Vector3(10 * S, 0, (LEVEL === 3 ? 30 : 7) * S) : new THREE.Vector3(kevin.state.x, kevin.state.y + 0.6, kevin.state.z);
+    camTarget.lerp(focus, Math.min(1, rawDt * (cine ? 1.5 : title ? 1 : 5)));
     const ang = CAM_BASE + (title ? Math.sin(t * 0.12) * 0.35 : 0);
     camAngle += (ang - camAngle) * Math.min(1, rawDt * 2);
     camera.position.set(camTarget.x + Math.sin(camAngle) * 19.8, camTarget.y + 17, camTarget.z + Math.cos(camAngle) * 19.8);

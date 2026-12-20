@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildHouse, roomAt } from './house.js';
-import { createTrapManager, TRAPS, ICONS } from './traps.js';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js';
 import { createKevin } from './kevin.js';
 
 // ---------- Renderer, scene, camera ----------
@@ -208,6 +208,34 @@ $('start-btn').addEventListener('click', start);
 $('ready-btn').addEventListener('click', () => phase === 'prep' && arrive());
 $('again-btn').addEventListener('click', restart);
 
+// ---------- Labels that float above the house ----------
+const labelBox = $('labels');
+labelBox.innerHTML = SPOTS.map(s => `<div class="spot-label" data-id="${s.id}"><b>${s.label}</b><span>${s.fits}</span></div>`).join('') +
+  '<div class="press-e" id="press-e"><kbd>E</kbd> zetten</div>';
+const spotEls = [...labelBox.querySelectorAll('.spot-label')];
+const v3 = new THREE.Vector3();
+let lastHint = null;
+function toScreen(x, y, z, el) {
+  v3.set(x, y, z).project(camera);
+  el.style.transform = `translate(-50%, -100%) translate(${(v3.x + 1) / 2 * innerWidth}px, ${(1 - v3.y) / 2 * innerHeight}px)`;
+}
+function updateLabels(ok) {
+  labelBox.hidden = phase !== 'prep';
+  if (labelBox.hidden) return;
+  const def = TRAPS.find(t => t.id === selected);
+  spotEls.forEach((el, i) => {
+    const s = SPOTS[i];
+    const taken = traps.spotTaken(s.id);
+    el.classList.toggle('hot', !!def.spots?.includes(s.id) && !taken && traps.stock[selected] > 0);
+    el.classList.toggle('taken', taken);
+    el.querySelector('span').textContent = taken ? 'bezet' : s.fits;
+    toScreen(s.x, 2.7, s.z, el);
+  });
+  const pe = $('press-e');
+  pe.hidden = !ok;
+  if (ok) toScreen(kevin.state.x, 1.7, kevin.state.z, pe);
+}
+
 // ---------- Cutaway walls ----------
 // Walls between the camera and Kevin sink down so you can always see him.
 const LOW = 0.35;
@@ -233,7 +261,9 @@ function frame() {
   kevin.update(dt, phase === 'prep' ? readInput() : { turn: 0, move: 0 }, house.colliders);
   updateRoom();
   updateTimer(dt);
-  traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep');
+  const hint = traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep');
+  if (hint.text !== lastHint) { lastHint = hint.text; $('trap-howto').textContent = hint.text; $('trap-howto').classList.toggle('ok', hint.ok); }
+  updateLabels(hint.ok);
   updateWalls(dt);
 
   camTarget.lerp(new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z), Math.min(1, dt * 5));

@@ -4,17 +4,17 @@ import { roomAt } from './house.js';
 
 // Places in the house where the special traps belong.
 export const SPOTS = [
-  { id: 'front', name: 'de voordeur', x: 9.3, z: 13.35 },
-  { id: 'back', name: 'de achterdeur', x: 16.6, z: 0.65 },
-  { id: 'stairs', name: 'de trap', x: 11.2, z: 13.3 },
+  { id: 'front', name: 'de voordeur', label: 'Voordeur', fits: 'ijs of brander', x: 9.3, z: 13.35 },
+  { id: 'back', name: 'de achterdeur', label: 'Achterdeur', fits: 'ijs of brander', x: 16.6, z: 0.65 },
+  { id: 'stairs', name: 'boven aan de trap', label: 'Boven aan de trap', fits: 'verfblikken', x: 11.2, z: 6.1 },
 ];
 
 export const TRAPS = [
-  { id: 'cars', name: 'Speelgoedautootjes', count: 4, tip: 'Strooi ze op de vloer. Uitglijden gegarandeerd.' },
-  { id: 'balls', name: 'Kerstballen', count: 3, tip: 'Glas op de vloer, au voor blote voeten.' },
-  { id: 'ice', name: 'IJs', count: 2, tip: 'Leg het bij de voordeur of achterdeur.', spots: ['front', 'back'] },
-  { id: 'torch', name: 'Brander op de deurklink', count: 1, tip: 'Maak de klink van een deur gloeiend heet.', spots: ['front', 'back'] },
-  { id: 'paint', name: 'Verfblikken', count: 1, tip: 'Hang ze aan een touw boven aan de trap.', spots: ['stairs'] },
+  { id: 'cars', name: 'Speelgoedautootjes', count: 4, tip: 'Overal op de vloer. Goed in de hal of bij een deur.' },
+  { id: 'balls', name: 'Kerstballen', count: 3, tip: 'Overal op de vloer. Au, voor blote voeten!' },
+  { id: 'ice', name: 'IJs', count: 2, tip: 'Alleen bij de voordeur of achterdeur.', spots: ['front', 'back'] },
+  { id: 'torch', name: 'Brander op de deurklink', count: 1, tip: 'Alleen bij de voordeur of achterdeur.', spots: ['front', 'back'] },
+  { id: 'paint', name: 'Verfblikken', count: 1, tip: 'Alleen boven aan de trap (achter in de hal).', spots: ['stairs'] },
 ];
 
 // Small inline SVG icons for the trap bar.
@@ -156,12 +156,35 @@ export function createTrapManager(scene, colliders) {
     return best;
   }
 
+  // Arrow on the floor next to Kevin that points to the right spot.
+  const arrowShape = new THREE.Shape();
+  arrowShape.moveTo(0, 0.55); arrowShape.lineTo(0.32, 0.15); arrowShape.lineTo(0.12, 0.15); arrowShape.lineTo(0.12, -0.3);
+  arrowShape.lineTo(-0.12, -0.3); arrowShape.lineTo(-0.12, 0.15); arrowShape.lineTo(-0.32, 0.15); arrowShape.closePath();
+  const arrow = new THREE.Mesh(new THREE.ShapeGeometry(arrowShape), new THREE.MeshBasicMaterial({ color: 0xf2a93b, transparent: true, opacity: 0.95, depthWrite: false }));
+  arrow.geometry.rotateX(-Math.PI / 2); // lies flat, points to -z
+  arrow.geometry.rotateY(Math.PI); // now points to +z, matching facing = atan2(dx, dz)
+  arrow.scale.setScalar(1.5);
+  scene.add(arrow);
+
+  // Light beams above the spots where the selected trap may go.
+  for (const r of spotRings) {
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 4, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xf2a93b, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+    beam.position.set(r.spot.x, 2, r.spot.z);
+    scene.add(beam);
+    r.beam = beam;
+  }
+
+  // Updates the 3D hints and returns what the player should do now.
   function update(t, selected, kx, kz, facing, active) {
     const def = TRAPS.find(d => d.id === selected);
+    const free = active && def?.spots ? spotRings.filter(r => def.spots.includes(r.spot.id) && !spotTaken(r.spot.id)) : [];
     for (const r of spotRings) {
-      const relevant = active && def?.spots?.includes(r.spot.id) && !spotTaken(r.spot.id);
-      r.mesh.visible = relevant;
-      r.mesh.material.opacity = 0.45 + 0.35 * Math.sin(t * 4);
+      const relevant = free.includes(r);
+      r.mesh.visible = active;
+      r.mesh.material.color.set(spotTaken(r.spot.id) ? 0x5cff8a : relevant ? 0xf2a93b : 0xf6efe2);
+      r.mesh.material.opacity = relevant ? 0.55 + 0.4 * Math.sin(t * 5) : 0.3;
+      r.beam.visible = relevant;
+      r.beam.material.opacity = 0.12 + 0.08 * Math.sin(t * 5);
     }
     const g = active ? target(selected, kx, kz, facing) : { hidden: true };
     ghost.visible = !g.hidden && g.x !== undefined;
@@ -170,6 +193,14 @@ export function createTrapManager(scene, colliders) {
       ghost.position.z = g.z;
       ghost.material.color.set(g.ok ? 0x5cff8a : 0xff5050);
     }
+    // Point the arrow at the nearest free spot when Kevin is not there yet.
+    const near = free.map(r => ({ r, d: Math.hypot(r.spot.x - kx, r.spot.z - kz) })).sort((a, b) => a.d - b.d)[0];
+    arrow.visible = !!near && near.d > 1.4;
+    if (arrow.visible) {
+      const ang = Math.atan2(near.r.spot.x - kx, near.r.spot.z - kz);
+      arrow.position.set(kx + Math.sin(ang) * 1.1, 0.04 + Math.abs(Math.sin(t * 4)) * 0.03, kz + Math.cos(ang) * 1.1);
+      arrow.rotation.y = ang;
+    }
     for (const p of placed) {
       if (p.mesh.userData.flame) {
         const f = 0.8 + 0.3 * Math.sin(t * 30 + p.x);
@@ -177,10 +208,22 @@ export function createTrapManager(scene, colliders) {
         p.mesh.userData.glow.intensity = 1.5 + Math.sin(t * 23) * 0.5;
       }
     }
+
+    // Step-by-step instruction for the panel.
+    if (!active || !def) return { text: '', ok: false };
+    if (stock[selected] <= 0) return { text: 'Deze val is op. Kies een andere val met 1 t/m 5.', ok: false };
+    if (def.spots) {
+      if (!free.length) return { text: 'Alle plekken voor deze val zijn al bezet. Kies een andere val.', ok: false };
+      const names = free.map(r => r.spot.name).join(' of ');
+      if (near.d > 1.4) return { text: `Loop naar ${names}. Volg de gele pijl naar de lichtbundel.`, ok: false };
+      return g.ok ? { text: `Je staat bij ${near.r.spot.name}. Druk op E om de val te zetten!`, ok: true } : { text: g.why, ok: false };
+    }
+    if (g.ok) return { text: 'De ring voor Kevin is groen: druk op E om de val hier neer te leggen.', ok: true };
+    return { text: `De ring is rood: ${g.why.toLowerCase()} Loop naar een open stuk vloer.`, ok: false };
   }
 
   const save = () => placed.map(({ type, x, z, spot }) => ({ type, x, z, spot }));
   const load = list => (list || []).forEach(p => TRAPS.some(t => t.id === p.type) && stock[p.type] > 0 && add({ ...p }));
 
-  return { placed, stock, place, pickUp, update, target, save, load };
+  return { placed, stock, place, pickUp, update, target, save, load, spotTaken };
 }

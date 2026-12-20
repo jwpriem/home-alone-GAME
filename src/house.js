@@ -150,7 +150,7 @@ export function buildHouse(scene) {
       mesh.position.set(x, fullH / 2, z);
       mesh.castShadow = mesh.receiveShadow = true;
       root.add(mesh);
-      addCollider(x, z, alongX ? len : T, alongX ? T : len, p.kind === 'wall' ? {} : { door: p.kind });
+      addCollider(x, z, alongX ? len : T, alongX ? T : len, p.kind === 'wall' ? { wall: true } : { door: p.kind });
       const entry = { mesh, alongX, fixed, min: p.s, max: p.e, fullH, h: fullH, door: p.kind !== 'wall' };
       if (p.kind === 'front') frontDoor = entry;
       if (p.kind !== 'wall') doors[p.kind === 'front' ? 'front' : 'back'] = entry;

@@ -77,10 +77,13 @@ body.night #timer-fill { background: #4da6ff; }
 #noise-panel.loud { border-color: #ff5050; }
 #noise-panel.loud #noise-word { color: #ff6b6b; }
 body.night #noise-panel { display: block; }
-body.night #trap-bar, body.night #sel-card, body.night #trap-howto, body.night .progress-row, body.night #ready-btn, body.night .trapkeys { display: none; }
+body.night .progress-row, body.night #ready-btn { display: none; }
+body.night #noise-panel { bottom: 110px; width: 260px; padding: 8px 12px; }
+body.night #noise-panel .hint { display: none; }
 
 #toast { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); background: var(--red); color: #fff; padding: 10px 20px; border-radius: 999px; font-weight: 800; box-shadow: var(--shadow); animation: pop-in 0.25s ease; white-space: nowrap; }
 #toast.good { background: var(--green); }
+body.night #toast { bottom: 196px; }
 
 /* ---------- Floating labels ---------- */
 #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
@@ -90,7 +93,7 @@ body.night #trap-bar, body.night #sel-card, body.night #trap-howto, body.night .
 .spot-label.hot { opacity: 1; background: var(--amber); color: var(--night); border-color: var(--amber); }
 .spot-label.taken { background: var(--green); opacity: 0.85; }
 .press-e { background: var(--green); color: #fff; font-weight: 800; font-size: 14px; padding: 4px 10px; border-radius: 999px; box-shadow: var(--shadow); }
-#labels.night .spot-label, #labels.night .press-e { display: none; }
+
 .tag { display: grid; justify-items: center; gap: 4px; }
 .tag b { background: rgba(13, 26, 46, 0.85); border-radius: 999px; padding: 1px 10px; font-size: 13px; }
 .tag.chase b { background: #c9333a; }
@@ -164,3 +167,4 @@ body.police::after { content: ""; position: fixed; inset: 0; pointer-events: non
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition: none !important; }
 }
+#labels.night .spot-label:not(.hot) { display: none; }

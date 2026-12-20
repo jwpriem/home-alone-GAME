@@ -88,7 +88,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') return setMute(toggleMute());
   if ((e.code === 'Escape' || e.code === 'KeyP') && (phase === 'prep' || phase === 'night')) return setPaused(!paused);
   if (e.code === 'KeyH') return $('keys-panel').classList.toggle('closed');
-  if (paused || phase !== 'prep') return;
+  if (paused || (phase !== 'prep' && phase !== 'night')) return;
   const n = Number(e.key);
   if (n >= 1 && n <= TRAPS.length) select(TRAPS[n - 1].id);
   if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') placeTrap();
@@ -228,7 +228,8 @@ function arrive() {
   document.body.classList.add('night');
   $('phase-name').textContent = 'Fase 2 · Overleven';
   $('timer-label').textContent = 'Politie komt over';
-  $('goal-text').textContent = 'Blijf uit handen van Harry en Marv tot de politie er is. Lok ze in je vallen!';
+  $('goal-text').textContent = 'Blijf uit hun lichtkegel tot de politie er is. Zoek cadeautjes voor nieuwe vallen en lok ze erin!';
+  spawnGift(); spawnGift();
   setMusic('night');
   banner('21:00', 'Daar zijn ze!');
 }
@@ -323,6 +324,50 @@ function updateNight(dt, t, input) {
   setTension(danger);
 }
 
+// ---------- Gifts: new traps to find during the night ----------
+const gifts = [];
+let giftTimer = 0;
+const GIFT_TRAPS = ['cars', 'cars', 'balls', 'balls', 'ice', 'paint'];
+function spawnGift() {
+  if (gifts.length >= 3) return;
+  let p;
+  for (let i = 0; i < 30; i++) {
+    p = nav.randomPoint();
+    if (roomAt(p.x, p.z) && Math.hypot(p.x - kevin.state.x, p.z - kevin.state.z) > 4 && !gifts.some(g => Math.hypot(g.x - p.x, g.z - p.z) < 3)) break;
+  }
+  const g = new THREE.Group();
+  const colors = [[0xb3262c, 0xf2a93b], [0x1f6a45, 0xf6efe2], [0x2f6fb3, 0xffd34d]][gifts.length % 3];
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.42), new THREE.MeshStandardMaterial({ color: colors[0], emissive: colors[0], emissiveIntensity: 0.35 }));
+  box.position.y = 0.3;
+  const rib1 = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.38, 0.08), new THREE.MeshStandardMaterial({ color: colors[1] }));
+  const rib2 = rib1.clone(); rib2.rotation.y = Math.PI / 2;
+  rib1.position.y = rib2.position.y = 0.3;
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.35, depthWrite: false }));
+  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.03;
+  g.add(box, rib1, rib2, glow);
+  g.position.set(p.x, 0, p.z);
+  scene.add(g);
+  gifts.push({ x: p.x, z: p.z, mesh: g, box: [box, rib1, rib2] });
+}
+function updateGifts(dt, t) {
+  if (phase !== 'night') return;
+  if ((giftTimer += dt) > 12) { giftTimer = 0; spawnGift(); }
+  for (const g of [...gifts]) {
+    g.box.forEach(m => { m.rotation.y += dt * 1.5; m.position.y = 0.3 + Math.sin(t * 3 + g.x) * 0.06; });
+    if (Math.hypot(g.x - kevin.state.x, g.z - kevin.state.z) < 0.7) {
+      scene.remove(g.mesh);
+      gifts.splice(gifts.indexOf(g), 1);
+      const type = GIFT_TRAPS[Math.floor(Math.random() * GIFT_TRAPS.length)];
+      traps.stock[type]++;
+      selected = type;
+      refreshTraps();
+      sfx.pickup(); sfx.place();
+      pop(g.x, 1, g.z, '+1', 'small');
+      toast(`Cadeautje! Nieuwe val: ${TRAPS.find(d => d.id === type).name.toLowerCase()}`, true);
+    }
+  }
+}
+
 // ---------- Police at the end ----------
 const police = new THREE.Group();
 function startPolice() {
@@ -403,7 +448,6 @@ function updateLabels(ok) {
     el.classList.toggle('stunned', b.state === 'stunned');
     toScreen(b.x, 2.3 * b.scale, b.z, el);
   });
-  if (phase === 'night') return;
   const def = TRAPS.find(t => t.id === selected);
   spotEls.forEach((el, i) => {
     const s = SPOTS[i];
@@ -460,15 +504,22 @@ function drawMinimap(t) {
     mm.fillStyle = TRAP_COLORS[p.type];
     mm.beginPath(); mm.arc(p.x * MS, p.z * MS, 7, 0, 7); mm.fill();
   }
+  for (const g of gifts) {
+    mm.fillStyle = '#ffd34d';
+    mm.fillRect(g.x * MS - 6, g.z * MS - 6, 12, 12);
+  }
   if (phase === 'night') {
     for (const b of burglars.list) {
       if (!b.body.visible) continue;
       const x = Math.min(436, Math.max(4, b.x * MS)), z = Math.min(304, Math.max(4, b.z * MS));
-      // view cone
-      mm.fillStyle = b.state === 'chase' ? 'rgba(255, 60, 60, 0.3)' : 'rgba(255, 255, 255, 0.12)';
-      mm.beginPath(); mm.moveTo(x, z);
-      const a = Math.PI / 2 - b.facing;
-      mm.arc(x, z, 7.5 * MS * 0.5, a - 0.6, a + 0.6); mm.closePath(); mm.fill();
+      // view cone, same shape as on the floor
+      if (b.cone.visible) {
+        const c = b.cone.geometry.attributes.position.array;
+        mm.fillStyle = b.state === 'chase' ? 'rgba(255, 60, 60, 0.35)' : 'rgba(255, 243, 176, 0.25)';
+        mm.beginPath(); mm.moveTo(c[0] * MS, c[2] * MS);
+        for (let i = 3; i < c.length; i += 3) mm.lineTo(c[i] * MS, c[i + 2] * MS);
+        mm.closePath(); mm.fill();
+      }
       mm.fillStyle = b.state === 'stunned' ? '#5cff8a' : '#ff4040';
       mm.beginPath(); mm.arc(x, z, 10, 0, 7); mm.fill();
       mm.fillStyle = '#111'; mm.font = '900 13px Nunito, sans-serif'; mm.textAlign = 'center'; mm.textBaseline = 'middle';
@@ -504,7 +555,8 @@ function frame() {
   updateRoom();
   updateTimer(dt);
   updatePolice(dt, t);
-  const hint = traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep');
+  updateGifts(dt, t);
+  const hint = traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep' || phase === 'night');
   if (hint.text !== lastHint) { lastHint = hint.text; $('trap-howto').textContent = hint.text; $('trap-howto').classList.toggle('ok', hint.ok); }
   updateWalls(rawDt);
 

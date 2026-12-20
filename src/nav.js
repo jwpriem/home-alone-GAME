@@ -90,5 +90,26 @@ export function createNav(colliders) {
     }
   }
 
-  return { path, clear, walkable, randomPoint };
+  // Sight: only walls block the view (not furniture), on a finer grid.
+  const SC = 0.25, SW = 80, SH = 56;
+  const seeThrough = new Uint8Array(SW * SH).fill(1);
+  for (const c of colliders) {
+    if (!c.wall) continue;
+    for (let j = Math.max(0, Math.floor(c.minZ / SC)); j <= Math.min(SH - 1, Math.floor(c.maxZ / SC)); j++)
+      for (let i = Math.max(0, Math.floor(c.minX / SC)); i <= Math.min(SW - 1, Math.floor(c.maxX / SC)); i++) seeThrough[j * SW + i] = 0;
+  }
+  const see = (x, z) => x >= 0 && z >= 0 && x < SW * SC && z < SH * SC && seeThrough[Math.floor(z / SC) * SW + Math.floor(x / SC)] === 1;
+
+  // How far can you look from (x, z) in direction angle before a wall?
+  function sightDist(x, z, angle, range) {
+    const dx = Math.sin(angle), dz = Math.cos(angle);
+    for (let d = 0.15; d < range; d += 0.15) if (!see(x + dx * d, z + dz * d)) return d;
+    return range;
+  }
+  function sightClear(x0, z0, x1, z1) {
+    const d = Math.hypot(x1 - x0, z1 - z0);
+    return sightDist(x0, z0, Math.atan2(x1 - x0, z1 - z0), d) >= d - 0.01;
+  }
+
+  return { path, clear, walkable, randomPoint, sightDist, sightClear };
 }

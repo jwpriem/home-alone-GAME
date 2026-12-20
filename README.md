@@ -31,7 +31,7 @@ python3 -m http.server 8000
 - `src/house.js`: rooms, walls, furniture, outside
 - `src/kevin.js`: Kevin's model, walking and collisions
 - `src/traps.js`: trap types, models, placement rules and pick-up
-- `src/burglars.js`: Harry and Marv, their behaviour and trap reactions
+- `src/burglars.js`: Harry and Marv, their behaviour, visible view cones and trap reactions
 - `src/nav.js`: grid pathfinding (A*) and line of sight for the burglars
 - `src/audio.js`: music and sound effects made with Web Audio (no sound files)
 - `src/textures.js`: procedural textures (no image files needed)

@@ -2,6 +2,9 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 
+const VIEW_RANGE = 8;
+const VIEW_HALF = 0.75; // radians either side
+
 const STUN = {
   cars: { time: 3, anim: 'fall', say: ['Whoaaa!', 'Autootjes?!'] },
   balls: { time: 3, anim: 'hop', say: ['AUW! Mijn voeten!', 'Au au au!'] },
@@ -102,14 +105,48 @@ export function createBurglars(scene, nav, doors) {
     return !b.path.length;
   }
 
+  // Kevin is seen when he stands inside the visible cone (or right next to them).
   function canSee(b, k) {
     const dx = k.x - b.x, dz = k.z - b.z;
     const d = Math.hypot(dx, dz);
-    if (d > 7.5) return false;
+    if (d > VIEW_RANGE) return false;
     let a = Math.atan2(dx, dz) - b.facing;
     a = Math.atan2(Math.sin(a), Math.cos(a));
-    if (d > 1.8 && Math.abs(a) > 1.1) return false;
-    return nav.clear(b.x, b.z, k.x, k.z);
+    if (d > 1.4 && Math.abs(a) > VIEW_HALF) return false;
+    return nav.sightClear(b.x, b.z, k.x, k.z);
+  }
+
+  // The view cone drawn on the floor, cut off by walls.
+  const RAYS = 30;
+  for (const b of list) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((RAYS + 2) * 3), 3));
+    const idx = [];
+    for (let i = 1; i <= RAYS; i++) idx.push(0, i, i + 1);
+    geo.setIndex(idx);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+    b.cone = new THREE.Mesh(geo, mat);
+    b.cone.frustumCulled = false;
+    b.cone.visible = false;
+    scene.add(b.cone);
+  }
+  function updateCone(b, t) {
+    const show = b.body.visible && b.state !== 'stunned' && b.state !== 'enter' && b.state !== 'waiting';
+    b.cone.visible = show;
+    if (!show) return;
+    const pos = b.cone.geometry.attributes.position.array;
+    pos[0] = b.x; pos[1] = 0.04; pos[2] = b.z;
+    for (let i = 0; i <= RAYS; i++) {
+      const a = b.facing - VIEW_HALF + (i / RAYS) * VIEW_HALF * 2;
+      const d = nav.sightDist(b.x, b.z, a, VIEW_RANGE);
+      pos[(i + 1) * 3] = b.x + Math.sin(a) * d;
+      pos[(i + 1) * 3 + 1] = 0.04;
+      pos[(i + 1) * 3 + 2] = b.z + Math.cos(a) * d;
+    }
+    b.cone.geometry.attributes.position.needsUpdate = true;
+    const chase = b.state === 'chase';
+    b.cone.material.color.set(chase ? 0xff3030 : b.state === 'listen' ? 0xffa030 : 0xfff3b0);
+    b.cone.material.opacity = chase ? 0.4 + 0.1 * Math.sin(t * 10) : 0.3;
   }
 
   function stun(b, kind) {
@@ -176,7 +213,7 @@ export function createBurglars(scene, nav, doors) {
           if (followPath(b, 2.8, dt)) { b.state = 'search'; b.path = []; }
         } else if (b.state === 'look') {
           b.stunT -= dt;
-          b.facing += dt * 1.5 * Math.sin(t * 1.3);
+          b.facing += dt * 2.2 * Math.sin(t * 1.6 + b.scale * 5);
           if (b.stunT <= 0) b.state = 'search';
         } else { // search: walk to random places in the house
           walking = true;
@@ -203,6 +240,7 @@ export function createBurglars(scene, nav, doors) {
       }
 
       animate(b, walking && b.state !== 'look', dt, t);
+      updateCone(b, t);
     }
   }
 
@@ -240,7 +278,7 @@ export function createBurglars(scene, nav, doors) {
 
   function reset() {
     list.forEach(b => Object.assign(b, { x: b.out.x, z: b.out.z, facing: 0, state: 'waiting', wait: b.delay, path: [], bubble: '', bubbleT: 0, hits: 0, stunT: 0 }));
-    list.forEach(b => { b.body.visible = false; b.flame.visible = false; b.g.rotation.x = 0; });
+    list.forEach(b => { b.cone.visible = false; b.body.visible = false; b.flame.visible = false; b.g.rotation.x = 0; });
   }
 
   return { list, update, reset };

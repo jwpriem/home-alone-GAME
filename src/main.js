@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { buildHouse, roomAt } from './house.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { buildHouse, roomAt, WALL_H } from './house.js';
 import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js';
 import { createNav } from './nav.js';
 import { createBurglars } from './burglars.js';
@@ -8,8 +12,7 @@ import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio }
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -17,6 +20,7 @@ renderer.toneMappingExposure = 1.1;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1a2e);
+scene.fog = new THREE.FogExp2(0x0d1a2e, 0.012);
 
 let viewSize = 13; // world units visible vertically
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
@@ -28,9 +32,37 @@ const CAM_NAMES = { third: 'Camera achter Kevin', first: 'Door Kevins ogen', top
 let camMode = 'third';
 let yaw = Math.PI, pitch = 0.34; // yaw: direction the camera looks, same convention as Kevin's facing
 
+// ---------- Quality tiers ----------
+// 2 = sharp + bloom + live shadows, 1 = lighter, 0 = for slow laptops.
+// The game starts high and steps down by itself when the frame rate drops.
+const QUALITY = [
+  { ratio: 1, bloom: false, shadowEvery: 4, pointShadows: false, msaa: 0 },
+  { ratio: 1, bloom: true, shadowEvery: 2, pointShadows: false, msaa: 2 },
+  { ratio: Math.min(devicePixelRatio, 1.5), bloom: true, shadowEvery: 1, pointShadows: true, msaa: 4 },
+];
+const forced = new URLSearchParams(location.search).get('q');
+let tier = forced != null ? THREE.MathUtils.clamp(Number(forced) | 0, 0, 2) : 2;
+renderer.shadowMap.autoUpdate = false;
+
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+const renderPass = new RenderPass(scene, camera);
+// High threshold, low strength: only Christmas lights, fire and lamps glow.
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.4, 0.88);
+composer.addPass(renderPass);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
 function resize() {
   const w = innerWidth, h = innerHeight;
+  const q = QUALITY[tier];
+  renderer.setPixelRatio(q.ratio);
   renderer.setSize(w, h, false);
+  composer.setPixelRatio(q.ratio);
+  composer.setSize(w, h);
+  composer.renderTarget1.samples = composer.renderTarget2.samples = q.msaa;
+  // bloom at half resolution is cheaper and looks just as soft
+  bloom.setSize(Math.round(w * q.ratio / 2), Math.round(h * q.ratio / 2));
+  bloom.enabled = q.bloom;
   const a = w / h;
   camera.left = -viewSize * a / 2;
   camera.right = viewSize * a / 2;
@@ -44,14 +76,18 @@ addEventListener('resize', resize);
 resize();
 
 // ---------- Light ----------
-scene.add(new THREE.HemisphereLight(0xaac4ff, 0x40301f, 0.9));
-const moon = new THREE.DirectionalLight(0xfff1dc, 1.3);
-moon.position.set(22, 30, 10);
+// Cold winter night from above, warm wood bouncing light from below.
+scene.add(new THREE.HemisphereLight(0x7d95c9, 0x6a4528, 0.55));
+// Cool moonlight falling low through the north-west windows: the window
+// frames and muntins cast their shadows across the floors.
+const moon = new THREE.DirectionalLight(0xa8c0ff, 1.5);
+moon.position.set(-1, 13, -6);
 moon.target.position.set(10, 0, 7);
 moon.castShadow = true;
 moon.shadow.mapSize.set(2048, 2048);
-Object.assign(moon.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 80 });
-moon.shadow.bias = -0.0005;
+Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 60 });
+moon.shadow.bias = -0.0006;
+moon.shadow.normalBias = 0.02;
 scene.add(moon, moon.target);
 
 // ---------- World ----------
@@ -528,8 +564,7 @@ function updateWalls(dt) {
     // on the title screen the whole house is a dollhouse with low walls
     const target = phase === 'title' ? Math.min(w.fullH, 1.1) : camMode !== 'top' ? w.fullH : inFront ? LOW : w.fullH;
     w.h += (target - w.h) * Math.min(1, dt * 8);
-    w.mesh.scale.y = w.h;
-    w.mesh.position.y = w.h / 2;
+    w.mesh.scale.y = w.h / WALL_H;
     if (w.deco) w.deco.visible = w.h > 1.8;
   }
 }
@@ -599,6 +634,29 @@ const camTarget = new THREE.Vector3(10, 0, 7);
 let camAngle = Math.PI / 4;
 let zoomed = false;
 const clock = new THREE.Clock();
+let frameNo = 0;
+
+// Watch the frame rate for a few seconds at a time and step quality down
+// when it is too low. Never steps back up, so it does not keep flipping.
+let fpsStart = performance.now(), fpsFrames = 0, slowWindows = 0;
+function applyTier() {
+  const q = QUALITY[tier];
+  for (const l of house.lights) if (l.light.userData.shadow) l.light.castShadow = q.pointShadows;
+  // the far street lamps are the first to go on slow machines
+  for (const l of house.lights) if (l.light.userData.minor) l.light.visible = tier > 0;
+  renderer.shadowMap.needsUpdate = true;
+  resize();
+}
+function watchFps() {
+  const now = performance.now();
+  if (forced != null || document.hidden || paused) { fpsStart = now; fpsFrames = 0; return; }
+  fpsFrames++;
+  if (now - fpsStart < 2000) return;
+  const fps = fpsFrames * 1000 / (now - fpsStart);
+  fpsStart = now; fpsFrames = 0;
+  slowWindows = fps < 45 ? slowWindows + 1 : 0;
+  if (slowWindows >= 2 && tier > 0) { tier--; slowWindows = 0; applyTier(); fpsStart = performance.now(); }
+}
 function frame() {
   const rawDt = Math.min(clock.getDelta(), 0.05);
   const dt = paused ? 0 : rawDt;
@@ -666,10 +724,21 @@ function frame() {
   }
   snowGeo.attributes.position.needsUpdate = true;
 
-  renderer.render(scene, cam);
+  for (const f of house.flames) {
+    const k = 0.8 + 0.25 * Math.sin(t * 11 + f.phase) * Math.sin(t * 6.1 + f.phase * 2);
+    f.m.scale.set(1 - (k - 1) * 0.5, k, 1 - (k - 1) * 0.5);
+  }
+
+  // Shadows only change when someone moves; refresh them every frame on
+  // high quality and every few frames on lower tiers.
+  if (frameNo++ % QUALITY[tier].shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+  renderPass.camera = cam;
+  if (QUALITY[tier].bloom) composer.render(); else renderer.render(scene, cam);
+  watchFps();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Handy for testing in the browser console.
-window.game = { setCamMode, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, kevin, house, traps, burglars, nav, start, arrive, end, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };
+applyTier();
+window.game = { get tier() { return tier; }, set tier(v) { tier = v; applyTier(); }, renderer, setCamMode, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, kevin, house, traps, burglars, nav, start, arrive, end, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };

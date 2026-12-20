@@ -1,6 +1,7 @@
 // Harry and Marv: the two burglars. They break in, search the house, chase Kevin
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side
@@ -15,8 +16,8 @@ const STUN = {
 
 function buildModel(o) {
   const g = new THREE.Group();
-  const m = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 });
-  const skin = m(0xe9b894), coat = m(o.coat), pants = m(o.pants), boot = m(0x1d1612);
+  const m = (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+  const skin = m(0xe9b894, 0.7), coat = m(o.coat), pants = m(o.pants), boot = m(0x1d1612, 0.6), glove = m(0x2a2a2a);
   const part = (geo, mat, x, y, z, parent = g) => {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
@@ -24,33 +25,47 @@ function buildModel(o) {
     parent.add(mesh);
     return mesh;
   };
-  const limb = (x, y, w, h, d, mat, end, endMat) => {
+  const rbox = (w, h, d, r, mat, x, y, z, parent) => part(new RoundedBoxGeometry(w, h, d, 3, r), mat, x, y, z, parent);
+  const limb = (x, y, r, len, mat, endMat, foot) => {
     const p = new THREE.Group();
     p.position.set(x, y, 0);
     g.add(p);
-    part(new THREE.BoxGeometry(w, h, d), mat, 0, -h / 2, 0, p);
-    if (end) part(new THREE.BoxGeometry(...end), endMat, 0, -h - end[1] / 2 + 0.02, end[2] / 2 - d / 2, p);
+    part(new THREE.CapsuleGeometry(r, len, 4, 10), mat, 0, -len / 2 - r * 0.6, 0, p);
+    if (foot) rbox(0.2, 0.11, 0.32, 0.05, endMat, 0, -len - r - 0.04, 0.05, p);
+    else part(new THREE.SphereGeometry(r * 0.95, 10, 8), endMat, 0, -len - r * 1.3, 0.01, p);
     return p;
   };
-  const legL = limb(-0.12, 0.62, 0.17, 0.56, 0.19, pants, [0.19, 0.1, 0.3], boot);
-  const legR = limb(0.12, 0.62, 0.17, 0.56, 0.19, pants, [0.19, 0.1, 0.3], boot);
-  part(new THREE.BoxGeometry(0.56, 0.68, 0.32), coat, 0, 0.98, 0); // coat
-  part(new THREE.BoxGeometry(0.58, 0.12, 0.34), m(o.scarf), 0, 1.3, 0); // scarf
-  const armL = limb(-0.36, 1.28, 0.15, 0.58, 0.16, coat, [0.13, 0.12, 0.14], m(0x2a2a2a));
-  const armR = limb(0.36, 1.28, 0.15, 0.58, 0.16, coat, [0.13, 0.12, 0.14], m(0x2a2a2a));
+  const legL = limb(-0.12, 0.64, 0.09, 0.42, pants, boot, true);
+  const legR = limb(0.12, 0.64, 0.09, 0.42, pants, boot, true);
+  rbox(0.56, 0.7, 0.34, 0.14, coat, 0, 0.98, 0); // coat
+  // coat buttons and a chunky knitted scarf
+  [0.85, 1.0, 1.15].forEach(y => part(new THREE.SphereGeometry(0.025, 8, 6), m(0x1a1a1a, 0.4), 0, y, 0.17));
+  const scarf = part(new THREE.TorusGeometry(0.17, 0.06, 8, 18), m(o.scarf, 0.95), 0, 1.33, 0);
+  scarf.rotation.x = Math.PI / 2; scarf.scale.set(1.15, 0.85, 1);
+  rbox(0.1, 0.3, 0.05, 0.03, m(o.scarf, 0.95), 0.1, 1.12, 0.19);
+  const armL = limb(-0.35, 1.26, 0.08, 0.42, coat, glove);
+  const armR = limb(0.35, 1.26, 0.08, 0.42, coat, glove);
   const head = new THREE.Group();
-  head.position.y = 1.56;
+  head.position.y = 1.58;
   g.add(head);
-  part(new THREE.SphereGeometry(0.22, 16, 12), skin, 0, 0, 0, head);
-  part(new THREE.SphereGeometry(0.06, 8, 6), skin, 0, -0.01, 0.21, head); // nose
-  part(new THREE.SphereGeometry(0.028, 8, 6), m(0x111111), -0.08, 0.05, 0.19, head);
-  part(new THREE.SphereGeometry(0.028, 8, 6), m(0x111111), 0.08, 0.05, 0.19, head);
+  part(new THREE.SphereGeometry(0.22, 20, 16), skin, 0, 0, 0, head);
+  part(new THREE.SphereGeometry(0.06, 10, 8), skin, 0, -0.01, 0.21, head); // nose
+  [-1, 1].forEach(s => {
+    part(new THREE.SphereGeometry(0.028, 10, 8), m(0x111111, 0.4), s * 0.08, 0.05, 0.19, head);
+    const brow = part(new THREE.CapsuleGeometry(0.014, 0.06, 2, 6), m(0x3a2416), s * 0.08, 0.11, 0.19, head);
+    brow.rotation.z = Math.PI / 2 - s * 0.35; // grumpy eyebrows
+    part(new THREE.SphereGeometry(0.05, 10, 8), skin, s * 0.215, 0, 0, head).scale.set(0.5, 1, 0.8);
+  });
+  // stubble
+  part(new THREE.SphereGeometry(0.205, 16, 10, 0, Math.PI * 2, Math.PI * 0.6, Math.PI * 0.3), m(0x6b5040, 0.95), 0, 0.005, 0.02, head);
   if (o.hat) {
-    part(new THREE.CylinderGeometry(0.2, 0.23, 0.2, 16), m(o.hat), 0, 0.15, -0.01, head);
-    part(new THREE.SphereGeometry(0.06, 8, 6), m(o.hat), 0, 0.28, -0.01, head);
+    part(new THREE.CylinderGeometry(0.2, 0.23, 0.2, 18), m(o.hat, 0.95), 0, 0.15, -0.01, head);
+    part(new THREE.TorusGeometry(0.22, 0.03, 6, 18), m(o.hat, 0.95), 0, 0.06, -0.01, head).rotation.x = Math.PI / 2;
+    part(new THREE.SphereGeometry(0.07, 10, 8), m(o.hat, 0.95), 0, 0.29, -0.01, head);
   } else {
-    const hair = part(new THREE.SphereGeometry(0.235, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), m(0x4a2c1a), 0, 0.03, -0.03, head);
+    const hair = part(new THREE.SphereGeometry(0.235, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), m(0x4a2c1a), 0, 0.03, -0.03, head);
     hair.rotation.x = -0.3;
+    [[-0.1, 0.2, 0.05], [0.08, 0.22, 0.02], [0, 0.18, -0.12]].forEach(([x, y, z]) => part(new THREE.SphereGeometry(0.08, 10, 8), m(0x4a2c1a), x, y, z, head));
   }
   if (o.crowbar) {
     const bar = part(new THREE.CylinderGeometry(0.025, 0.025, 0.8, 6), m(0x3a3f47), 0, -0.6, 0.1, armR);

@@ -1,25 +1,30 @@
-// Builds the McCallister-style house: rooms, walls, furniture, the outside.
+// Builds the McCallister-style house as a warm Christmas diorama: rooms, walls with real
+// window openings, detailed furniture, lamps and the snowy outside.
 // Units are metres. x runs west -> east (0..20), z runs north -> south (0..14).
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as tex from './textures.js';
 
 export const WALL_H = 3.2;
 const T = 0.2; // wall thickness
+const SILL = 0.95, LINTEL = 2.35, WIN_W = 1.3;
 
 export const ROOMS = [
-  { id: 'hall', name: 'Hal', x0: 7, x1: 12, z0: 5, z1: 14, floor: 'planks', paper: 40 },
-  { id: 'living', name: 'Woonkamer', x0: 0, x1: 7, z0: 5, z1: 14, floor: 'planks', paper: 8 },
-  { id: 'den', name: 'Studeerkamer', x0: 0, x1: 7, z0: 0, z1: 5, floor: 'planks', paper: 140 },
-  { id: 'kitchen', name: 'Keuken', x0: 7, x1: 20, z0: 0, z1: 5, floor: 'tiles', paper: 45 },
-  { id: 'dining', name: 'Eetkamer', x0: 12, x1: 20, z0: 5, z1: 14, floor: 'planks', paper: 100 },
+  { id: 'hall', name: 'Hal', x0: 7, x1: 12, z0: 5, z1: 14, floor: 'planks' },
+  { id: 'living', name: 'Woonkamer', x0: 0, x1: 7, z0: 5, z1: 14, floor: 'planks' },
+  { id: 'den', name: 'Studeerkamer', x0: 0, x1: 7, z0: 0, z1: 5, floor: 'planks' },
+  { id: 'kitchen', name: 'Keuken', x0: 7, x1: 20, z0: 0, z1: 5, floor: 'tiles' },
+  { id: 'dining', name: 'Eetkamer', x0: 12, x1: 20, z0: 5, z1: 14, floor: 'planks' },
 ];
 
-// Walls: from (x1,z1) to (x2,z2), axis aligned. gaps are [from, to] along the wall.
-// A gap with door:true is filled with a closed door. inside: which face looks into the house.
+// Walls: from a to b, axis aligned. gaps are [from, to, kind] along the wall:
+// no kind = open doorway, 'door'/'front' = closed door, 'window' = window opening.
+const win = c => [c - WIN_W / 2, c + WIN_W / 2, 'window'];
 const WALLS = [
-  { a: [-T / 2, 0], b: [20 + T / 2, 0], ext: '+z', gaps: [[16, 17.2, 'door']], windows: [3.5, 10, 13] },
+  { a: [-T / 2, 0], b: [20 + T / 2, 0], ext: '+z', gaps: [win(3.5), win(10), win(13), [16, 17.2, 'door']] },
   { a: [-T / 2, 14], b: [20 + T / 2, 14], ext: '-z', gaps: [[8.6, 10.0, 'front']] },
-  { a: [0, 0], b: [0, 14], ext: '+x', windows: [2.5, 7, 11.5] },
+  { a: [0, 0], b: [0, 14], ext: '+x', gaps: [win(4.1), win(7), win(12)] },
   { a: [20, 0], b: [20, 14], ext: '-x' },
   { a: [7, 0], b: [7, 14], gaps: [[2, 3.2], [8, 11]] },
   { a: [0, 5], b: [7, 5], gaps: [[3, 4.2]] },
@@ -27,99 +32,178 @@ const WALLS = [
   { a: [12, 5], b: [12, 14], gaps: [[5.3, 6.8]] },
 ];
 
-const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra });
+const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
+// Colours above 1 so only these glow with bloom.
+const glow = (hex, k = 3) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
 
-export function buildHouse(scene) {
+export function buildHouse(scene, quality = 'high') {
   const colliders = [];
   const walls = [];
   const lights = [];
   const twinkles = [];
+  const flames = [];
   const root = new THREE.Group();
   scene.add(root);
 
+  // Shared materials, so that meshes can be merged per material.
+  const M = {
+    mahogany: std(0x5a2414, { roughness: 0.45 }),
+    darkWood: std(0x3a1a0e, { roughness: 0.5 }),
+    cream: std(0xefe6d2, { roughness: 0.6 }),
+    brass: std(0xd9a750, { metalness: 0.9, roughness: 0.3 }),
+    black: std(0x1a1a1c, { roughness: 0.5 }),
+    white: std(0xf2efe8, { roughness: 0.35 }),
+    steel: std(0xc9ccd2, { metalness: 0.7, roughness: 0.3 }),
+    cabinet: std(0xe9e2d2, { roughness: 0.5 }),
+    cabinetDoor: std(0xdcd4c2, { roughness: 0.5 }),
+    counter: std(0xd9d2c3, { roughness: 0.25 }),
+    trunk: std(0x4a3222),
+    needle: std(0x1d4a32, { roughness: 0.85 }),
+    snow: std(0xf1f5fb, { roughness: 0.9 }),
+    lampShade: new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc27a, emissiveIntensity: 1.2, side: THREE.DoubleSide }),
+    greenShade: new THREE.MeshStandardMaterial({ color: 0x1f4a35, side: THREE.DoubleSide, roughness: 0.4 }),
+    green: tex.fabric(0x2c5a3c),
+    red: tex.fabric(0x8e1f26),
+    curtain: tex.fabric(0x9e1f26, 0.6),
+    navy: tex.fabric(0x3a4a6a),
+    brickIn: tex.brick(),
+    frame: std(0xb8893a, { metalness: 0.6, roughness: 0.35 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x9fb8d8, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0.2 }),
+  };
+
   const addCollider = (cx, cz, w, d, extra = {}) => colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, ...extra });
 
-  // Place a box with its base on y. Returns the mesh.
-  function block(w, h, d, color, x, y, z, { collide = false, parent = root, m } = {}) {
-    const mesh = new THREE.Mesh(box(w, h, d), m || mat(color));
-    mesh.position.set(x, y + h / 2, z);
-    mesh.castShadow = mesh.receiveShadow = true;
-    parent.add(mesh);
-    if (collide) addCollider(x, z, w, d);
-    return mesh;
+  // Mesh helpers: base sits on y.
+  function mesh(geo, mat, x, y, z, parent = root, shadow = true) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = shadow;
+    parent.add(m);
+    return m;
+  }
+  const box = (w, h, d, mat, x, y, z, parent) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y + h / 2, z, parent);
+  const rbox = (w, h, d, r, mat, x, y, z, parent) => mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2, h / 2, d / 2)), mat, x, y + h / 2, z, parent);
+  const cyl = (rt, rb, h, mat, x, y, z, parent, seg = 14) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat, x, y + h / 2, z, parent);
+  const group = (x, z, rot = 0) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; root.add(g); return g; };
+  // tapered square leg
+  const leg = (h, mat, x, z, parent, top = 0.045, bottom = 0.028) => {
+    const m = cyl(top, bottom, h, mat, x, 0, z, parent, 4);
+    m.rotation.y = Math.PI / 4;
+    return m;
+  };
+  function pointLight(color, intensity, x, y, z, { shadow = false, distance = 12, flicker = false, outside = false /* minor: switched off on slow machines */ } = {}) {
+    const l = new THREE.PointLight(color, intensity, distance, 2);
+    l.position.set(x, y, z);
+    l.userData.minor = outside;
+    if (shadow && quality === 'high') {
+      l.userData.shadow = true;
+      l.castShadow = true;
+      l.shadow.mapSize.set(512, 512);
+      l.shadow.bias = -0.004;
+      l.shadow.radius = 4;
+    }
+    root.add(l);
+    lights.push({ light: l, base: intensity, flicker });
+    return l;
   }
 
   // ---------- Outside ----------
-  const snow = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), mat(0xdfe8f3, { roughness: 1 }));
-  snow.rotation.x = -Math.PI / 2;
-  snow.position.set(10, -0.02, 7);
-  snow.receiveShadow = true;
-  root.add(snow);
-  const path = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 10), mat(0x8a8f99));
+  const snowGround = mesh(new THREE.PlaneGeometry(140, 140), std(0xcfd9ea, { roughness: 0.95 }), 10, -0.02, 7, root, false);
+  snowGround.rotation.x = -Math.PI / 2;
+  snowGround.receiveShadow = true;
+  const path = mesh(new THREE.PlaneGeometry(1.6, 10), std(0x6f7480, { roughness: 0.9 }), 9.3, -0.01, 19, root, false);
   path.rotation.x = -Math.PI / 2;
-  path.position.set(9.3, -0.01, 19);
-  root.add(path);
-  const street = new THREE.Mesh(new THREE.PlaneGeometry(140, 7), mat(0x3b4049));
+  path.receiveShadow = true;
+  const street = mesh(new THREE.PlaneGeometry(140, 7), std(0x2e333c, { roughness: 0.8 }), 10, -0.005, 27.5, root, false);
   street.rotation.x = -Math.PI / 2;
-  street.position.set(10, -0.005, 27.5);
-  root.add(street);
-  block(2.4, 0.2, 1.2, 0x9a9590, 9.3, 0, 14.7); // porch step
+  street.receiveShadow = true;
+  rbox(2.4, 0.2, 1.2, 0.04, std(0x8f8a84), 9.3, 0, 14.7); // porch step
+  const stone = std(0x6d6862);
+  box(20.4, 0.12, 0.3, stone, 10, 0, -0.25); // foundation
+  box(0.3, 0.12, 14.4, stone, -0.25, 0, 7);
 
   const pine = (x, z, s) => {
-    const g = new THREE.Group();
-    block(0.3 * s, 0.8 * s, 0.3 * s, 0x4a3222, 0, 0, 0, { parent: g });
-    [[1.6, 1.6, 0.6], [1.2, 1.3, 1.6], [0.8, 1.1, 2.5]].forEach(([r, h, y]) => {
-      const c = new THREE.Mesh(new THREE.ConeGeometry(r * s, h * s, 8), mat(0x1f4a35));
-      c.position.y = y * s;
-      c.castShadow = true;
-      g.add(c);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * s * 0.7, h * s * 0.35, 8), mat(0xf4f7fb));
-      cap.position.y = y * s + h * s * 0.34;
-      g.add(cap);
+    const g = group(x, z);
+    cyl(0.12 * s, 0.16 * s, 0.8 * s, M.trunk, 0, 0, 0, g);
+    [[1.6, 1.6, 0.6], [1.25, 1.35, 1.5], [0.85, 1.1, 2.3], [0.5, 0.8, 2.95]].forEach(([r, h, y]) => {
+      mesh(new THREE.ConeGeometry(r * s, h * s, 12), M.needle, 0, (y + h / 2 - 0.4) * s, 0, g);
+      mesh(new THREE.ConeGeometry(r * s * 0.72, h * s * 0.36, 12), M.snow, 0, (y + h - 0.55) * s, 0, g, false);
     });
-    g.position.set(x, 0, z);
-    root.add(g);
   };
-  [[-4, 3, 1.4], [-5, 11, 1.1], [24, 2, 1.3], [25, 12, 1.5], [3, 19, 1.2], [16, 20, 1], [-3, -5, 1.6], [12, -5, 1.3], [22, -4, 1]].forEach(p => pine(...p));
+  [[-4, 3, 1.4], [-5, 11, 1.1], [24, 2, 1.3], [25, 12, 1.5], [3, 19, 1.2], [16, 20, 1], [-3, -5, 1.6], [12, -5, 1.3], [22, -4, 1], [-8, 6, 1.2], [6, -7, 1.1]].forEach(p => pine(...p));
+  [[-0.9, 2, 1.6], [-0.9, 9, 2.2], [6, -0.9, 1.8], [18, -1, 2]].forEach(([x, z, s]) => {
+    const pile = mesh(new THREE.SphereGeometry(s * 0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.snow, x, 0, z, root, false);
+    pile.scale.y = 0.4;
+    pile.receiveShadow = true;
+  });
 
-  const lamp = (x, z) => {
-    block(0.12, 3, 0.12, 0x1c1c1c, x, 0, z);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd58a }));
-    bulb.position.set(x, 3.1, z);
-    root.add(bulb);
+  const lampPost = std(0x1c1c1c, { metalness: 0.6 });
+  const streetLamp = (x, z) => {
+    cyl(0.06, 0.08, 3, lampPost, x, 0, z);
+    mesh(new THREE.SphereGeometry(0.2, 16, 10), glow(0xffd58a, 4), x, 3.1, z, root, false);
+    pointLight(0xffc27a, 10, x, 2.9, z, { distance: 9, outside: true });
   };
-  lamp(7.6, 23.6);
-  lamp(19, 23.6);
+  streetLamp(7.6, 23.6);
+  streetLamp(19, 23.6);
 
   // ---------- Floors ----------
   for (const r of ROOMS) {
     const w = r.x1 - r.x0, d = r.z1 - r.z0;
-    const map = r.floor === 'tiles' ? tex.tiles(w, d) : tex.planks(w, d);
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xffffff, { map, roughness: 0.55 }));
+    const f = mesh(new THREE.PlaneGeometry(w, d), r.floor === 'tiles' ? tex.tiles(w, d) : tex.woodFloor(w, d), (r.x0 + r.x1) / 2, 0.005, (r.z0 + r.z1) / 2, root, false);
     f.rotation.x = -Math.PI / 2;
-    f.position.set((r.x0 + r.x1) / 2, 0.005, (r.z0 + r.z1) / 2);
     f.receiveShadow = true;
-    root.add(f);
   }
 
   // ---------- Walls ----------
-  const paperMat = mat(0xffffff, { map: tex.wallpaper(35) });
-  const brickMat = mat(0xffffff, { map: tex.brick() });
-  const capMat = mat(0x3a2418);
-  const doorMat = mat(0x5a2e1c, { roughness: 0.6 });
-  const frontDoorMat = mat(0x8c1c22, { roughness: 0.5 });
+  const paperMat = tex.wallInside(95);
+  const brickMat = tex.brick();
+  for (const k of ['map', 'bumpMap', 'roughnessMap']) brickMat[k].repeat.set(0.625, 1);
   const FACE = { '+x': 0, '-x': 1, '+z': 4, '-z': 5 };
+
+  // A wall block whose texture is laid out in wall coordinates: u = metres along / 2, v = height / WALL_H.
+  function wallBlock(alongX, fixed, s, e, y0, y1, mats, parent) {
+    const len = e - s, h = y1 - y0;
+    const geo = alongX ? new THREE.BoxGeometry(len, h, T) : new THREE.BoxGeometry(T, h, len);
+    const pos = geo.attributes.position, uv = geo.attributes.uv;
+    const mid = (s + e) / 2;
+    for (let i = 0; i < pos.count; i++) {
+      const along = (alongX ? pos.getX(i) : pos.getZ(i)) + mid;
+      uv.setXY(i, along / tex.WALL_TILE, (pos.getY(i) + y0 + h / 2) / WALL_H);
+    }
+    return mesh(geo, mats, alongX ? mid : fixed, y0 + h / 2, alongX ? fixed : mid, parent);
+  }
+
+  function windowFrame(alongX, fixed, c, ext, parent) {
+    const g = new THREE.Group();
+    const depth = T + 0.1;
+    const w = WIN_W, h = LINTEL - SILL, my = (SILL + LINTEL) / 2;
+    const part = (pw, ph, pd, x, y, z, mat = M.cream, shadow = true) => mesh(new THREE.BoxGeometry(pw, ph, pd), mat, x, y, z, g, shadow);
+    part(w + 0.16, 0.09, depth, 0, LINTEL + 0.02, 0);
+    part(0.08, h, depth, -w / 2, my, 0);
+    part(0.08, h, depth, w / 2, my, 0);
+    part(w, 0.04, 0.05, 0, my, 0); // muntins cast real shadows on the floor
+    part(0.04, h, 0.05, 0, my, 0);
+    part(0.04, h, 0.05, -w / 4, my, 0);
+    part(0.04, h, 0.05, w / 4, my, 0);
+    part(w + 0.3, 0.06, 0.32, 0, SILL - 0.01, 0.12); // sill sticking into the room
+    part(w, h, 0.01, 0, my, 0, M.glass, false).castShadow = false;
+    part(w + 0.9, 0.04, 0.04, 0, LINTEL + 0.22, 0.2, M.brass, false);
+    [-1, 1].forEach(sd => mesh(new RoundedBoxGeometry(0.32, 2.15, 0.1, 2, 0.04), M.curtain, sd * (w / 2 + 0.25), LINTEL + 0.15 - 1.07, 0.22, g));
+    // local +z points into the room
+    const inward = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 }[ext];
+    g.rotation.y = inward;
+    if (alongX) g.position.set(c, 0, fixed); else g.position.set(fixed, 0, c);
+    parent.add(g);
+  }
+
   let frontDoor = null;
   const doors = {};
-
   for (const w of WALLS) {
     const alongX = w.a[1] === w.b[1];
     const start = alongX ? w.a[0] : w.a[1];
     const end = alongX ? w.b[0] : w.b[1];
     const fixed = alongX ? w.a[1] : w.a[0];
 
-    // Split the wall into solid parts and door parts.
     const parts = [];
     let cur = start;
     for (const [g0, g1, kind] of (w.gaps || []).slice().sort((p, q) => p[0] - q[0])) {
@@ -129,208 +213,388 @@ export function buildHouse(scene) {
     }
     parts.push({ s: cur, e: end, kind: 'wall' });
 
+    const wallMats = Array(6).fill(w.ext ? brickMat : paperMat);
+    if (w.ext) wallMats[FACE[w.ext]] = paperMat;
+    wallMats[2] = M.darkWood;
+
     for (const p of parts) {
       const len = p.e - p.s;
       if (len <= 0.01) continue;
       const mid = (p.s + p.e) / 2;
-      let mats;
+      const x = alongX ? mid : fixed, z = alongX ? fixed : mid;
+      const g = new THREE.Group(); // the cutaway scales this group in y as a whole
+      g.userData.dynamic = true;
+      root.add(g);
       if (p.kind === 'wall') {
-        mats = Array(6).fill(w.ext ? brickMat : paperMat);
-        if (w.ext) mats[FACE[w.ext]] = paperMat;
-        mats[2] = capMat;
+        wallBlock(alongX, fixed, p.s, p.e, 0, WALL_H, wallMats, g);
+      } else if (p.kind === 'window') {
+        wallBlock(alongX, fixed, p.s, p.e, 0, SILL, wallMats, g);
+        wallBlock(alongX, fixed, p.s, p.e, LINTEL, WALL_H, wallMats, g);
+        windowFrame(alongX, fixed, mid, w.ext, g);
       } else {
-        mats = Array(6).fill(p.kind === 'front' ? frontDoorMat : doorMat);
+        // a panelled door with brass knobs
+        const dm = p.kind === 'front' ? std(0x8c1c22, { roughness: 0.4 }) : M.mahogany;
+        const panelMat = std(new THREE.Color(dm.color).multiplyScalar(0.75), { roughness: 0.45 });
+        const dims = (a, h, b) => alongX ? new THREE.BoxGeometry(a, h, b) : new THREE.BoxGeometry(b, h, a);
+        mesh(dims(len, 2.3, T * 0.7), dm, x, 1.15, z, g);
+        for (const py of [0.6, 1.6]) mesh(dims(len * 0.7, 0.7, T * 0.8), panelMat, x, py, z, g);
+        for (const side of [-1, 1]) {
+          mesh(new THREE.SphereGeometry(0.045, 10, 8), M.brass, alongX ? x + len * 0.35 : x + side * T * 0.5, 1.05, alongX ? z + side * T * 0.5 : z + len * 0.35, g, false);
+        }
+        wallBlock(alongX, fixed, p.s, p.e, 2.3, WALL_H, wallMats, g); // lintel above the door
       }
-      const geo = alongX ? box(len, 1, T) : box(T, 1, len);
-      const mesh = new THREE.Mesh(geo, mats);
-      const x = alongX ? mid : fixed;
-      const z = alongX ? fixed : mid;
-      const fullH = p.kind === 'wall' ? WALL_H : 2.3;
-      mesh.scale.y = fullH;
-      mesh.position.set(x, fullH / 2, z);
-      mesh.castShadow = mesh.receiveShadow = true;
-      root.add(mesh);
-      addCollider(x, z, alongX ? len : T, alongX ? T : len, p.kind === 'wall' ? { wall: true } : { door: p.kind });
-      const entry = { mesh, alongX, fixed, min: p.s, max: p.e, fullH, h: fullH, door: p.kind !== 'wall' };
+      addCollider(x, z, alongX ? len : T, alongX ? T : len, p.kind === 'wall' || p.kind === 'window' ? { wall: true } : { door: p.kind });
+      const entry = { mesh: g, alongX, fixed, min: p.s, max: p.e, fullH: WALL_H, h: WALL_H, door: p.kind === 'door' || p.kind === 'front' };
       if (p.kind === 'front') frontDoor = entry;
-      if (p.kind !== 'wall') doors[p.kind === 'front' ? 'front' : 'back'] = entry;
+      if (entry.door) doors[p.kind === 'front' ? 'front' : 'back'] = entry;
       walls.push(entry);
     }
-
-    // Windows with curtains on the back walls (never cut away).
-    for (const c of w.windows || []) {
-      const g = new THREE.Group();
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.5), new THREE.MeshBasicMaterial({ color: 0x24406b }));
-      g.add(pane);
-      const fr = mat(0xf2ede4);
-      [[0, 0.78, 1.46, 0.08], [0, -0.78, 1.46, 0.08], [0.68, 0, 0.08, 1.6], [-0.68, 0, 0.08, 1.6], [0, 0, 0.05, 1.5], [0, 0, 1.3, 0.05]].forEach(([x, y, sw, sh]) => {
-        const b = new THREE.Mesh(box(sw, sh, 0.04), fr);
-        b.position.set(x, y, 0.02);
-        g.add(b);
-      });
-      [-0.85, 0.85].forEach(x => {
-        const cu = new THREE.Mesh(box(0.35, 2, 0.06), mat(0x9e1f26));
-        cu.position.set(x, -0.1, 0.06);
-        g.add(cu);
-      });
-      if (alongX) { g.position.set(c, 1.6, fixed + T / 2 + 0.01); }
-      else { g.position.set(fixed + T / 2 + 0.01, 1.6, c); g.rotation.y = Math.PI / 2; }
-      root.add(g);
-    }
   }
+  const wallAt = (alongX, fixed, along) => walls.find(w => w.alongX === alongX && w.fixed === fixed && along >= w.min && along <= w.max)?.mesh || root;
 
   // Wreath on the front door (outside).
-  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.1, 8, 20), mat(0x1f4a35));
-  wreath.position.set(9.3, 1.6, 14.14);
+  const wreath = new THREE.Group();
+  wreath.userData.dynamic = true;
   root.add(wreath);
-  frontDoor.deco = wreath; // hidden when the door is cut away
+  mesh(new THREE.TorusGeometry(0.3, 0.1, 10, 24), M.needle, 9.3, 1.6, 14.16, wreath);
+  [0, 1, 2, 3, 4, 5].forEach(i => mesh(new THREE.SphereGeometry(0.035, 8, 6), std(0xc0262d, { roughness: 0.3 }), 9.3 + Math.cos(i) * 0.3, 1.6 + Math.sin(i) * 0.3, 14.24, wreath, false));
+  frontDoor.deco = wreath;
+
+  // Paintings in gilded frames.
+  function painting(kind, w, h, x, y, z, rotY, parent) {
+    const g = new THREE.Group();
+    mesh(new RoundedBoxGeometry(w + 0.14, h + 0.14, 0.05, 2, 0.02), M.frame, 0, 0, 0, g);
+    mesh(new THREE.PlaneGeometry(w, h), tex.painting(kind), 0, 0, 0.03, g, false);
+    g.position.set(x, y, z);
+    g.rotation.y = rotY;
+    parent.add(g);
+  }
+  painting(0, 1.0, 0.7, 1.4, 1.8, T / 2 + 0.03, 0, wallAt(true, 0, 1.4));
+  painting(2, 0.8, 0.6, 6.0, 1.8, T / 2 + 0.03, 0, wallAt(true, 0, 6.0));
+  painting(1, 0.6, 0.8, 7 + T / 2 + 0.03, 1.8, 12.6, Math.PI / 2, wallAt(false, 7, 12.6));
+  painting(0, 1.2, 0.8, 20 - T / 2 - 0.03, 1.9, 10, -Math.PI / 2, wallAt(false, 20, 10));
+  painting(2, 0.9, 0.6, 18.3, 1.7, T / 2 + 0.03, 0, wallAt(true, 0, 18.3));
 
   // ---------- Living room ----------
-  const carpetMesh = new THREE.Mesh(new THREE.PlaneGeometry(4, 3), mat(0xffffff, { map: tex.carpet() }));
-  carpetMesh.rotation.x = -Math.PI / 2;
-  carpetMesh.position.set(4, 0.012, 8.3);
-  carpetMesh.receiveShadow = true;
-  root.add(carpetMesh);
+  const rugMat = tex.rug();
+  const rugMesh = mesh(new THREE.PlaneGeometry(4.2, 3.1), rugMat, 4, 0.014, 8.3, root, false);
+  rugMesh.rotation.x = -Math.PI / 2;
+  rugMesh.receiveShadow = true;
 
-  // Fireplace on the west wall.
-  block(0.7, 1.3, 2.2, 0x8e3b2e, 0.45, 0, 9.5, { collide: true, m: brickMat });
-  block(0.85, 0.12, 2.4, 0x3a2418, 0.5, 1.3, 9.5);
-  block(0.5, 1.8, 1.6, 0x8e3b2e, 0.35, 1.42, 9.5, { m: brickMat });
-  const fire = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.7), new THREE.MeshBasicMaterial({ color: 0xff8a2a }));
-  fire.rotation.y = Math.PI / 2;
-  fire.position.set(0.81, 0.45, 9.5);
-  root.add(fire);
-  const fireLight = new THREE.PointLight(0xff8a3a, 6, 9, 1.6);
-  fireLight.position.set(1.4, 0.8, 9.5);
-  root.add(fireLight);
-  lights.push({ light: fireLight, base: 6, flicker: true });
+  // Fireplace on the west wall with a crackling fire.
+  box(0.75, 1.3, 2.3, M.brickIn, 0.47, 0, 9.5);
+  addCollider(0.47, 9.5, 0.75, 2.3);
+  box(0.9, 0.1, 2.5, M.mahogany, 0.52, 1.3, 9.5);
+  box(0.8, 0.06, 2.4, M.darkWood, 0.5, 1.22, 9.5);
+  box(0.5, 1.8, 1.7, M.brickIn, 0.35, 1.4, 9.5);
+  box(0.3, 0.75, 1.2, M.black, 0.72, 0.12, 9.5);
+  const logMat = std(0x4a2c18);
+  [[-0.2, 0.2], [0.2, -0.2]].forEach(([dz, rot]) => { const l = cyl(0.07, 0.07, 0.8, logMat, 0.75, 0.15, 9.5 + dz); l.rotation.set(Math.PI / 2, 0, rot); });
+  const fireGroup = new THREE.Group();
+  fireGroup.userData.dynamic = true;
+  root.add(fireGroup);
+  [[-0.25, 0.42], [0, 0.55], [0.22, 0.4], [0.1, 0.3]].forEach(([dz, h], i) => {
+    const f = mesh(new THREE.ConeGeometry(0.12, h, 8), glow(i % 2 ? 0xffb347 : 0xff6a1a, 4), 0.76, 0.2 + h / 2, 9.5 + dz, fireGroup, false);
+    flames.push({ m: f, h, phase: i * 1.7 });
+  });
+  pointLight(0xff8a3a, 9, 1.3, 0.7, 9.5, { shadow: true, flicker: true, distance: 10 });
+  [-0.7, 0, 0.7].forEach((dz, i) => {
+    rbox(0.06, 0.4, 0.16, 0.03, [M.red, M.green, M.red][i], 0.93, 0.92, 9.5 + dz);
+    rbox(0.06, 0.12, 0.26, 0.04, M.cream, 0.93, 1.22, 9.5 + dz);
+  });
+  const candleGlow = glow(0xffd58a, 5);
+  [8.9, 10.1].forEach(z => { cyl(0.04, 0.05, 0.25, M.cream, 0.6, 1.4, z); mesh(new THREE.SphereGeometry(0.03, 8, 6), candleGlow, 0.6, 1.7, z, root, false); });
+  painting(0, 1.0, 0.7, 0.62, 2.45, 9.5, Math.PI / 2, root);
 
   // Christmas tree in the corner.
-  const tree = new THREE.Group();
-  block(0.2, 0.4, 0.2, 0x4a3222, 0, 0, 0, { parent: tree });
-  [[0.95, 1.1, 0.9], [0.75, 0.95, 1.55], [0.5, 0.8, 2.15]].forEach(([r, h, y]) => {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 10), mat(0x1d5a3a));
-    c.position.y = y;
-    c.castShadow = true;
-    tree.add(c);
-  });
-  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.15), new THREE.MeshBasicMaterial({ color: 0xffd34d }));
-  star.position.y = 2.65;
-  tree.add(star);
+  const tree = group(1.3, 12.7);
+  cyl(0.08, 0.1, 0.4, M.trunk, 0, 0, 0, tree);
+  rbox(0.5, 0.3, 0.5, 0.05, M.red, 0, 0, 0, tree);
+  const treeMat = std(0x1d5a3a, { roughness: 0.8 });
+  [[1.0, 0.9, 0.55], [0.85, 0.8, 1.0], [0.7, 0.7, 1.45], [0.52, 0.6, 1.85], [0.32, 0.5, 2.2]].forEach(([r, h, y]) => mesh(new THREE.ConeGeometry(r, h, 14), treeMat, 0, y, 0, tree));
+  mesh(new THREE.OctahedronGeometry(0.15), glow(0xffd34d, 5), 0, 2.6, 0, tree, false);
   const bulbColors = [0xff4040, 0xffd34d, 0x4da6ff, 0x5cff8a, 0xff7ae0];
-  for (let i = 0; i < 34; i++) {
-    const y = 0.5 + (i / 34) * 1.9;
-    const r = 0.95 * (1 - (y - 0.4) / 2.4) + 0.05;
+  const bulbs = new THREE.Group();
+  bulbs.userData.dynamic = true;
+  tree.add(bulbs);
+  const bulbGeo = new THREE.SphereGeometry(0.045, 8, 6);
+  for (let i = 0; i < 46; i++) {
+    const y = 0.35 + (i / 46) * 2.05;
+    const r = 0.98 * (1 - (y - 0.2) / 2.5) + 0.04;
     const a = i * 2.4;
-    const m = new THREE.MeshBasicMaterial({ color: bulbColors[i % 5] });
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), m);
-    b.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-    tree.add(b);
-    twinkles.push({ m, color: new THREE.Color(bulbColors[i % 5]), phase: i * 1.7 });
+    const m = glow(bulbColors[i % 5], 4);
+    mesh(bulbGeo, m, Math.cos(a) * r, y, Math.sin(a) * r, bulbs, false);
+    twinkles.push({ m, color: m.color.clone(), phase: i * 1.7 });
   }
-  tree.position.set(1.3, 0, 12.7);
-  root.add(tree);
+  const baubleMats = [0xc0262d, 0xd9a750, 0xe8e8f0].map(c => std(c, { metalness: 0.8, roughness: 0.2 }));
+  for (let i = 0; i < 14; i++) {
+    const y = 0.5 + (i / 14) * 1.6, r = 0.9 * (1 - (y - 0.2) / 2.5);
+    const a = i * 1.3 + 0.6;
+    mesh(new THREE.SphereGeometry(0.07, 12, 8), baubleMats[i % 3], Math.cos(a) * r, y, Math.sin(a) * r, tree, false);
+  }
   addCollider(1.3, 12.7, 1.6, 1.6);
-  [[0.6, 13.4, 0xb3262c], [2.0, 13.2, 0x2f6fb3], [1.9, 12.0, 0xf2a93b]].forEach(([x, z, c]) => block(0.4, 0.3, 0.4, c, x, 0, z));
-  const treeLight = new THREE.PointLight(0xffc27a, 3, 6, 1.5);
-  treeLight.position.set(1.6, 1.6, 12.2);
-  root.add(treeLight);
-  lights.push({ light: treeLight, base: 3 });
+  const gift = (x, z, s, c, rib) => {
+    const g = group(x, z, s * 3);
+    rbox(0.4 * s, 0.3 * s, 0.4 * s, 0.02, std(c, { roughness: 0.5 }), 0, 0, 0, g);
+    const rm = std(rib, { roughness: 0.4 });
+    box(0.41 * s, 0.31 * s, 0.07, rm, 0, 0, 0, g);
+    box(0.07, 0.31 * s, 0.41 * s, rm, 0, 0, 0, g);
+  };
+  gift(0.55, 13.45, 1, 0xb3262c, 0xd9a750);
+  gift(2.1, 13.25, 0.9, 0x2f6fb3, 0xf2efe8);
+  gift(2.05, 12.0, 1.1, 0xd9a750, 0xb3262c);
+  pointLight(0xffc27a, 4, 1.6, 1.6, 12.0, { distance: 6, outside: true });
 
-  // Green sofa facing south, coffee table, two red armchairs.
-  const sofa = mat(0x2d5a3e);
-  block(3.0, 0.45, 0.95, 0, 4, 0, 6.0, { collide: true, m: sofa });
-  block(3.0, 0.55, 0.25, 0, 4, 0.45, 5.62, { m: sofa });
-  block(0.25, 0.3, 0.95, 0, 2.62, 0.45, 6.0, { m: sofa });
-  block(0.25, 0.3, 0.95, 0, 5.38, 0.45, 6.0, { m: sofa });
-  block(1.6, 0.06, 0.8, 0x4a2a18, 4, 0.4, 8.0, { collide: true });
-  [[3.3, 7.7], [4.7, 7.7], [3.3, 8.3], [4.7, 8.3]].forEach(([x, z]) => block(0.07, 0.4, 0.07, 0x3a2418, x, 0, z));
+  // Green chesterfield sofa facing south.
+  const sofa = group(4, 6.0);
+  rbox(3.0, 0.42, 0.95, 0.08, M.green, 0, 0.1, 0, sofa);
+  rbox(3.0, 0.62, 0.28, 0.1, M.green, 0, 0.42, -0.34, sofa);
+  [-1, 0, 1].forEach(i => rbox(0.92, 0.16, 0.72, 0.07, M.green, i * 0.95, 0.5, 0.08, sofa));
+  [-1, 1].forEach(sd => {
+    rbox(0.24, 0.46, 0.95, 0.08, M.green, sd * 1.42, 0.1, 0, sofa);
+    const armRoll = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.95, 16), M.green, sd * 1.42, 0.62, 0, sofa);
+    armRoll.rotation.x = Math.PI / 2;
+  });
+  [[-1.4, -0.4], [1.4, -0.4], [-1.4, 0.4], [1.4, 0.4]].forEach(([x, z]) => cyl(0.04, 0.03, 0.1, M.darkWood, x, 0, z, sofa));
+  [[-0.9, 0.2, M.red], [0.9, 0.3, M.cream]].forEach(([x, rot, mat]) => { const c = rbox(0.42, 0.42, 0.14, 0.06, mat, x, 0.62, -0.12, sofa); c.rotation.set(-0.2, rot, 0); });
+  addCollider(4, 6.0, 3.2, 1.0);
+
+  // Coffee table with tapered legs.
+  const ct = group(4, 8.0);
+  rbox(1.6, 0.07, 0.8, 0.03, M.mahogany, 0, 0.4, 0, ct);
+  box(1.5, 0.06, 0.7, M.darkWood, 0, 0.34, 0, ct);
+  [[-0.7, -0.32], [0.7, -0.32], [-0.7, 0.32], [0.7, 0.32]].forEach(([x, z]) => leg(0.4, M.darkWood, x, z, ct));
+  rbox(0.25, 0.05, 0.18, 0.01, M.red, -0.3, 0.47, 0.05, ct);
+  cyl(0.07, 0.05, 0.12, M.cream, 0.4, 0.47, -0.1, ct);
+  addCollider(4, 8.0, 1.6, 0.8);
+
+  // Red wingback armchairs.
   const armchair = (x, z, rot) => {
-    const g = new THREE.Group();
-    const m = mat(0x9e1f26);
-    block(0.9, 0.45, 0.85, 0, 0, 0, 0, { parent: g, m });
-    block(0.9, 0.55, 0.2, 0, 0, 0.45, -0.33, { parent: g, m });
-    block(0.18, 0.28, 0.85, 0, -0.36, 0.45, 0, { parent: g, m });
-    block(0.18, 0.28, 0.85, 0, 0.36, 0.45, 0, { parent: g, m });
-    g.position.set(x, 0, z);
-    g.rotation.y = rot;
-    root.add(g);
+    const g = group(x, z, rot);
+    rbox(0.86, 0.36, 0.8, 0.08, M.red, 0, 0.1, 0.02, g);
+    rbox(0.66, 0.14, 0.62, 0.06, M.red, 0, 0.44, 0.08, g);
+    rbox(0.86, 0.85, 0.2, 0.08, M.red, 0, 0.34, -0.32, g);
+    [-1, 1].forEach(sd => {
+      rbox(0.16, 0.3, 0.72, 0.07, M.red, sd * 0.37, 0.42, 0.02, g);
+      rbox(0.12, 0.45, 0.3, 0.06, M.red, sd * 0.38, 0.7, -0.22, g);
+    });
+    [[-0.36, -0.32], [0.36, -0.32], [-0.36, 0.36], [0.36, 0.36]].forEach(([lx, lz]) => leg(0.12, M.darkWood, lx, lz, g, 0.03, 0.02));
     addCollider(x, z, 0.95, 0.95);
   };
   armchair(2.1, 7.9, Math.PI / 2);
   armchair(5.9, 12.7, Math.PI);
-  // Floor lamp with warm shade.
-  block(0.06, 1.5, 0.06, 0x2a2a2a, 6.5, 0, 5.6, { collide: true });
-  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 0.35, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd9a0, side: THREE.DoubleSide }));
-  shade.position.set(6.5, 1.6, 5.6);
-  root.add(shade);
+
+  // Floor lamp with a warm shade.
+  cyl(0.18, 0.2, 0.04, M.brass, 6.5, 0, 5.6);
+  cyl(0.025, 0.025, 1.45, M.brass, 6.5, 0.04, 5.6);
+  mesh(new THREE.CylinderGeometry(0.18, 0.3, 0.35, 16, 1, true), M.lampShade, 6.5, 1.6, 5.6, root, false);
+  addCollider(6.5, 5.6, 0.4, 0.4);
+  pointLight(0xffc27a, 6, 6.5, 1.55, 5.6, { distance: 8 });
 
   // ---------- Den ----------
-  block(0.5, 2.2, 3.0, 0x5a3420, 0.35, 0, 2.5, { collide: true });
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 6; j++) {
-    block(0.32, 0.36, 0.08 + (j % 3) * 0.03, [0xb3262c, 0x2f6fb3, 0xf2a93b, 0x2d5a3e][(i + j) % 4], 0.5, 0.15 + i * 0.52, 1.35 + j * 0.45);
+  // Bookshelf on the west wall with books of different sizes and muted colours.
+  const shelf = group(0.33, 2.1);
+  box(0.42, 2.3, 2.6, M.mahogany, 0, 0, 0, shelf);
+  box(0.5, 0.1, 2.75, M.darkWood, 0.03, 2.3, 0, shelf);
+  box(0.5, 0.12, 2.7, M.darkWood, 0.03, 0, 0, shelf);
+  let seed = 5;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const bookMats = [0x7a2a2a, 0x2f4a3a, 0x3a4a6a, 0x8a6a3a, 0x5a3a5a, 0x4a3a2a, 0xa08a6a].map(c => std(c, { roughness: 0.75 }));
+  for (let row = 0; row < 5; row++) {
+    const y = 0.14 + row * 0.44;
+    box(0.4, 0.035, 2.5, M.darkWood, 0.03, y - 0.035, 0, shelf);
+    let zz = -1.2;
+    while (zz < 1.15) {
+      const tw = 0.04 + r() * 0.06, th = 0.24 + r() * 0.14;
+      if (r() < 0.08) { zz += 0.12; continue; }
+      const b = box(0.24 + r() * 0.06, th, tw, bookMats[Math.floor(r() * bookMats.length)], 0.06, y, zz + tw / 2, shelf);
+      if (r() < 0.1) b.rotation.x = 0.15;
+      zz += tw + 0.005;
+    }
   }
-  block(2.0, 0.08, 0.8, 0x5a3420, 3.5, 0.72, 0.8, { collide: true });
-  [[2.6, 0.5], [4.4, 0.5], [2.6, 1.1], [4.4, 1.1]].forEach(([x, z]) => block(0.08, 0.72, 0.08, 0x3a2418, x, 0, z));
-  block(0.5, 0.45, 0.5, 0x2a2a2a, 3.5, 0, 1.6, { collide: true });
+  addCollider(0.33, 2.1, 0.5, 2.7);
+
+  // Desk under the north window: tapered legs, drawers with brass knobs, a lamp and props.
+  const desk = group(3.5, 0.75);
+  rbox(2.0, 0.07, 0.85, 0.02, M.mahogany, 0, 0.74, 0, desk);
+  box(1.9, 0.12, 0.75, M.darkWood, 0, 0.62, 0, desk);
+  [[-0.92, -0.35], [-0.92, 0.35]].forEach(([x, z]) => leg(0.62, M.darkWood, x, z, desk));
+  box(0.55, 0.62, 0.75, M.mahogany, 0.7, 0, 0, desk);
+  [0.1, 0.3, 0.5].forEach(y => {
+    box(0.48, 0.17, 0.02, M.darkWood, 0.7, y - 0.05, 0.38, desk);
+    mesh(new THREE.SphereGeometry(0.022, 8, 6), M.brass, 0.7, y + 0.035, 0.4, desk, false);
+  });
+  cyl(0.09, 0.1, 0.03, M.brass, -0.6, 0.81, -0.15, desk);
+  const lampArm = cyl(0.015, 0.015, 0.4, M.brass, -0.6, 0.83, -0.15, desk);
+  lampArm.rotation.z = 0.25;
+  const shadeDesk = mesh(new THREE.ConeGeometry(0.13, 0.16, 16, 1, true), M.greenShade, -0.5, 1.22, -0.12, desk, false);
+  shadeDesk.rotation.z = -0.3;
+  mesh(new THREE.SphereGeometry(0.04, 10, 8), glow(0xfff0c8, 5), -0.5, 1.16, -0.12, desk, false);
+  pointLight(0xffd9a0, 5, 3.0, 1.05, 0.65, { shadow: true, distance: 6 });
+  [[0, 0], [1, 0.2], [2, -0.15]].forEach(([i, rot]) => { const b = rbox(0.28, 0.05, 0.2, 0.01, bookMats[i], 0.25, 0.81 + i * 0.05, 0.1, desk); b.rotation.y = rot; });
+  [0.1, -0.3].forEach((rot, i) => { const pp = box(0.21, 0.004, 0.29, M.white, -0.15 + i * 0.12, 0.81, 0.12, desk); pp.rotation.y = rot; });
+  addCollider(3.5, 0.75, 2.0, 0.85);
+  const chair = group(3.3, 1.6, Math.PI);
+  rbox(0.48, 0.08, 0.46, 0.03, M.red, 0, 0.45, 0, chair);
+  rbox(0.46, 0.5, 0.06, 0.03, M.mahogany, 0, 0.5, 0.21, chair);
+  [[-0.2, -0.18], [0.2, -0.18], [-0.2, 0.18], [0.2, 0.18]].forEach(([x, z]) => leg(0.45, M.darkWood, x, z, chair, 0.025, 0.02));
+  addCollider(3.3, 1.6, 0.5, 0.5);
   armchair(5.6, 3.6, -Math.PI / 2);
+  const denRug = mesh(new THREE.PlaneGeometry(2.6, 1.8), rugMat, 4.2, 0.014, 2.9, root, false);
+  denRug.rotation.x = -Math.PI / 2;
+  denRug.receiveShadow = true;
 
   // ---------- Hall ----------
-  // Staircase going up towards the north (the famous one).
-  const stairs = new THREE.Group();
+  // The famous staircase going up towards the north.
+  const stairs = group(11.2, 12.4);
   const steps = 12;
   for (let i = 0; i < steps; i++) {
     const depth = 0.47;
-    const s = block(1.2, 0.27 * (i + 1), depth, 0x6b3a22, 0, 0, -i * depth, { parent: stairs });
-    const runner = block(0.7, 0.02, depth, 0x9e1f26, 0, 0.27 * (i + 1), -i * depth, { parent: stairs });
-    runner.castShadow = false;
-    s.material.color.offsetHSL(0, 0, (i % 2) * 0.02);
+    box(1.2, 0.27 * (i + 1), depth, M.mahogany, 0, 0, -i * depth, stairs);
+    box(1.24, 0.03, depth + 0.03, M.darkWood, 0, 0.27 * (i + 1), -i * depth + 0.015, stairs);
+    box(0.72, 0.012, depth, M.red, 0, 0.27 * (i + 1) + 0.03, -i * depth, stairs);
+    [0, 0.5].forEach(o => cyl(0.018, 0.018, 0.9, M.cream, -0.58, 0.27 * (i + 1) + 0.03, -i * depth - o * depth, stairs, 6));
   }
-  // banister
-  const ban = new THREE.Mesh(box(0.08, 0.08, steps * 0.47 + 0.3), mat(0x4a2214));
-  ban.position.set(-0.62, 0.27 * steps / 2 + 0.95, -(steps - 1) * 0.47 / 2);
+  const ban = mesh(new THREE.BoxGeometry(0.07, 0.08, steps * 0.47 + 0.4), M.darkWood, -0.58, 0.27 * steps / 2 + 1.02, -(steps - 1) * 0.47 / 2, stairs);
   ban.rotation.x = Math.atan2(0.27, 0.47);
-  stairs.add(ban);
-  for (let i = 0; i < steps; i += 2) block(0.05, 0.9, 0.05, 0xf2ede4, -0.62, 0.27 * (i + 1), -i * 0.47, { parent: stairs });
-  stairs.position.set(11.2, 0, 12.4);
-  root.add(stairs);
+  box(0.14, 1.25, 0.14, M.darkWood, -0.58, 0, 0.18, stairs);
+  mesh(new THREE.SphereGeometry(0.09, 12, 10), M.darkWood, -0.58, 1.32, 0.18, stairs);
   addCollider(11.2, 12.4 - (steps - 1) * 0.47 / 2, 1.35, steps * 0.47 + 0.1);
 
-  block(0.6, 0.8, 0.45, 0x5a3420, 7.45, 0, 13.0, { collide: true }); // side table
-  block(0.22, 0.1, 0.16, 0x1a1a1a, 7.45, 0.8, 13.0); // phone
-  block(0.06, 1.8, 0.06, 0x3a2418, 7.4, 0, 6.0, { collide: true }); // coat rack
-  block(0.4, 0.5, 0.25, 0x8a6a3a, 7.45, 1.15, 6.0);
+  // console table with the phone and a lamp
+  const con = group(7.42, 13.0);
+  rbox(0.4, 0.05, 0.9, 0.02, M.mahogany, 0, 0.8, 0, con);
+  [[-0.15, -0.38], [0.15, -0.38], [-0.15, 0.38], [0.15, 0.38]].forEach(([x, z]) => leg(0.8, M.darkWood, x, z, con, 0.03, 0.02));
+  rbox(0.2, 0.08, 0.15, 0.03, std(0xb3262c, { roughness: 0.3 }), 0, 0.85, -0.2, con);
+  cyl(0.06, 0.08, 0.3, M.brass, 0, 0.85, 0.22, con);
+  mesh(new THREE.CylinderGeometry(0.1, 0.16, 0.2, 14, 1, true), M.lampShade, 0, 1.25, 0.22, con, false);
+  addCollider(7.42, 13.0, 0.45, 0.95);
+  pointLight(0xffc98a, 5, 7.6, 1.3, 13.2, { distance: 7 });
+  cyl(0.15, 0.18, 0.04, M.darkWood, 7.4, 0, 6.0);
+  cyl(0.03, 0.03, 1.8, M.darkWood, 7.4, 0.04, 6.0);
+  rbox(0.4, 0.75, 0.22, 0.08, M.navy, 7.45, 0.95, 6.0);
+  addCollider(7.4, 6.0, 0.35, 0.35);
+  pointLight(0xffd9a0, 5, 9.5, 2.6, 9.5, { distance: 9 });
 
   // ---------- Dining room ----------
-  block(3.6, 0.08, 1.6, 0x5a2e1c, 16, 0.72, 10, { collide: true });
-  [[14.4, 9.4], [17.6, 9.4], [14.4, 10.6], [17.6, 10.6]].forEach(([x, z]) => block(0.1, 0.72, 0.1, 0x3a2418, x, 0, z));
-  [[14.8, 8.8], [16, 8.8], [17.2, 8.8], [14.8, 11.2], [16, 11.2], [17.2, 11.2]].forEach(([x, z]) => {
-    block(0.45, 0.45, 0.45, 0x6b3a22, x, 0, z, { collide: true });
-    block(0.45, 0.6, 0.06, 0x6b3a22, x, 0.45, z + (z < 10 ? -0.2 : 0.2));
+  const dt = group(16, 10);
+  rbox(3.6, 0.08, 1.6, 0.03, M.mahogany, 0, 0.72, 0, dt);
+  box(3.4, 0.1, 1.4, M.darkWood, 0, 0.62, 0, dt);
+  [[-1.6, -0.6], [1.6, -0.6], [-1.6, 0.6], [1.6, 0.6]].forEach(([x, z]) => leg(0.72, M.darkWood, x, z, dt, 0.05, 0.03));
+  [-1, 0, 1].forEach(i => [-0.45, 0.45].forEach(z => cyl(0.14, 0.14, 0.015, M.white, i * 1.2, 0.8, z, dt, 20)));
+  rbox(0.9, 0.06, 0.3, 0.03, M.green, 0, 0.8, 0, dt);
+  [-0.25, 0, 0.25].forEach(x => {
+    cyl(0.03, 0.03, 0.25, M.cream, x, 0.86, 0, dt, 8);
+    mesh(new THREE.SphereGeometry(0.025, 8, 6), candleGlow, x, 1.14, 0, dt, false);
   });
-  block(1.8, 2.0, 0.5, 0x4a2214, 14, 0, 5.4, { collide: true }); // china cabinet
-  block(0.5, 0.95, 2.4, 0x5a3420, 19.6, 0, 10, { collide: true }); // buffet
-  block(0.12, 0.3, 0.12, 0xb3262c, 16, 0.8, 10); // candle centerpiece
+  addCollider(16, 10, 3.6, 1.6);
+  const diningChair = (x, z, rot) => {
+    const g = group(x, z, rot);
+    rbox(0.46, 0.08, 0.44, 0.03, M.red, 0, 0.44, 0, g);
+    [-0.15, 0, 0.15].forEach(sx => box(0.05, 0.5, 0.03, M.mahogany, sx, 0.52, -0.2, g));
+    rbox(0.46, 0.08, 0.05, 0.02, M.mahogany, 0, 1.0, -0.2, g);
+    [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]].forEach(([lx, lz]) => leg(0.44, M.darkWood, lx, lz, g, 0.025, 0.02));
+    addCollider(x, z, 0.45, 0.45);
+  };
+  [14.8, 16, 17.2].forEach(x => { diningChair(x, 8.8, 0); diningChair(x, 11.2, Math.PI); });
+  const cab = group(14, 5.42);
+  box(1.8, 0.9, 0.48, M.mahogany, 0, 0, 0, cab);
+  box(1.7, 1.15, 0.4, M.darkWood, 0, 0.9, -0.03, cab);
+  box(1.85, 0.1, 0.5, M.mahogany, 0, 2.05, 0, cab);
+  [1.15, 1.55].forEach(y => [-0.5, -0.1, 0.3, 0.6].forEach(x => { const pl = cyl(0.13, 0.13, 0.015, M.white, x, y, 0.02, cab, 18); pl.rotation.x = Math.PI / 2 - 0.25; }));
+  const cabGlass = box(1.6, 1.05, 0.02, M.glass, 0, 0.95, 0.18, cab);
+  cabGlass.castShadow = false;
+  addCollider(14, 5.42, 1.8, 0.5);
+  const buf = group(19.6, 10);
+  box(0.5, 0.9, 2.4, M.mahogany, 0, 0, 0, buf);
+  [-0.6, 0.6].forEach(z => { box(0.02, 0.6, 1.0, M.darkWood, -0.26, 0.12, z, buf); mesh(new THREE.SphereGeometry(0.025, 8, 6), M.brass, -0.28, 0.5, z * 0.15, buf, false); });
+  rbox(0.55, 0.05, 2.5, 0.02, M.darkWood, 0, 0.9, 0, buf);
+  addCollider(19.6, 10, 0.55, 2.5);
+  const ch = group(16, 10);
+  cyl(0.015, 0.015, 0.7, M.brass, 0, 2.5, 0, ch, 6);
+  cyl(0.06, 0.12, 0.1, M.brass, 0, 2.45, 0, ch);
+  const chGlow = glow(0xffe0a0, 5);
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2;
+    const armC = cyl(0.012, 0.012, 0.45, M.brass, Math.cos(a) * 0.22, 2.48, Math.sin(a) * 0.22, ch, 6);
+    armC.rotation.set(0, -a, Math.PI / 2);
+    mesh(new THREE.SphereGeometry(0.04, 8, 6), chGlow, Math.cos(a) * 0.44, 2.58, Math.sin(a) * 0.44, ch, false);
+  }
+  pointLight(0xffd29a, 9, 16, 2.3, 10, { distance: 10 });
 
   // ---------- Kitchen ----------
-  const counterTop = mat(0xd9d2c3);
-  block(8.3, 0.9, 0.65, 0xefe9de, 11.35, 0, 0.45, { collide: true });
-  block(8.3, 0.06, 0.7, 0, 11.35, 0.9, 0.45, { m: counterTop });
-  block(0.9, 0.05, 0.6, 0x1a1a1a, 12, 0.96, 0.45); // stove top
-  block(0.95, 2.0, 0.8, 0xe8e8e8, 18.8, 0, 0.55, { collide: true }); // fridge
-  block(2.6, 0.9, 1.1, 0xefe9de, 11.5, 0, 2.8, { collide: true }); // island
-  block(2.7, 0.06, 1.2, 0, 11.5, 0.9, 2.8, { m: counterTop });
-  [[0.12, 0.3, 0xb3262c, 11, 2.7], [0.18, 0.25, 0xf2a93b, 12.2, 2.9]].forEach(([w, h, c, x, z]) => block(w, h, w, c, x, 0.96, z));
-
-  // ---------- Room lights ----------
-  [[3.5, 2.6, 2.5, 0xffd9a0, 2.5], [9.5, 2.8, 9.5, 0xffd9a0, 3], [16, 2.6, 10, 0xffc98a, 3.5], [13.5, 2.8, 2.5, 0xfff0d8, 4]].forEach(([x, y, z, c, i]) => {
-    const l = new THREE.PointLight(c, i, 9, 1.4);
-    l.position.set(x, y, z);
-    root.add(l);
-    lights.push({ light: l, base: i });
+  for (let x = 7.4; x < 15.4; x += 0.6) {
+    box(0.58, 0.82, 0.6, M.cabinet, x + 0.3, 0.06, 0.45);
+    box(0.5, 0.65, 0.02, M.cabinetDoor, x + 0.3, 0.14, 0.76);
+    cyl(0.012, 0.012, 0.12, M.brass, x + 0.5, 0.6, 0.79, root, 6).rotation.z = Math.PI / 2;
+  }
+  box(8.3, 0.06, 0.7, M.darkWood, 11.35, 0, 0.48);
+  rbox(8.4, 0.06, 0.72, 0.02, M.counter, 11.35, 0.88, 0.45);
+  addCollider(11.35, 0.45, 8.3, 0.65);
+  box(0.7, 0.04, 0.45, M.steel, 10, 0.93, 0.45);
+  cyl(0.02, 0.02, 0.35, M.steel, 10, 0.94, 0.2).rotation.x = 0.4;
+  box(0.75, 0.05, 0.6, M.black, 12.6, 0.94, 0.45);
+  [[-0.17, -0.13], [0.17, -0.13], [-0.17, 0.13], [0.17, 0.13]].forEach(([dx, dz]) => { mesh(new THREE.TorusGeometry(0.08, 0.012, 6, 16), M.steel, 12.6 + dx, 1.0, 0.45 + dz, root, false).rotation.x = Math.PI / 2; });
+  cyl(0.14, 0.13, 0.18, std(0xb3262c, { roughness: 0.3 }), 12.43, 0.99, 0.32);
+  rbox(0.95, 2.0, 0.8, 0.06, std(0xe8e6e0, { roughness: 0.3 }), 18.8, 0, 0.55);
+  box(0.03, 0.5, 0.04, M.steel, 18.5, 1.2, 0.97);
+  box(0.03, 0.35, 0.04, M.steel, 18.5, 0.6, 0.97);
+  addCollider(18.8, 0.55, 0.95, 0.8);
+  box(2.6, 0.86, 1.1, M.cabinet, 11.5, 0.02, 2.8);
+  rbox(2.75, 0.06, 1.2, 0.02, M.counter, 11.5, 0.88, 2.8);
+  addCollider(11.5, 2.8, 2.75, 1.2);
+  [10.8, 12.2].forEach(x => {
+    cyl(0.18, 0.18, 0.06, M.red, x, 0.68, 3.65);
+    cyl(0.03, 0.03, 0.68, M.steel, x, 0, 3.65, root, 8);
+    addCollider(x, 3.65, 0.36, 0.36);
   });
+  rbox(0.32, 0.2, 0.32, 0.08, std(0xd9a750, { roughness: 0.4 }), 11.1, 0.94, 2.7);
+  [[11.9, 0xc0262d], [12.05, 0x3aa15a], [11.98, 0xd9a750]].forEach(([x, c], i) => mesh(new THREE.SphereGeometry(0.05, 10, 8), std(c, { roughness: 0.4 }), x, 0.99, 2.9 + i * 0.05));
+  const pendantGlow = glow(0xfff0c8, 5);
+  [10.8, 12.2].forEach(x => {
+    cyl(0.008, 0.008, 0.8, M.black, x, 2.4, 2.8, root, 4);
+    mesh(new THREE.ConeGeometry(0.16, 0.18, 16, 1, true), M.greenShade, x, 2.3, 2.8, root, false);
+    mesh(new THREE.SphereGeometry(0.05, 10, 8), pendantGlow, x, 2.24, 2.8, root, false);
+  });
+  pointLight(0xffe0b0, 9, 11.5, 2.1, 2.8, { distance: 10 });
+  pointLight(0xffe0b0, 4, 16.5, 2.4, 2.5, { distance: 8, outside: true });
 
-  return { colliders, walls, lights, twinkles, doors };
+  const drawCalls = mergeStatic(root);
+  return { colliders, walls, lights, twinkles, doors, flames, drawCalls };
+}
+
+// Performance: merge every static mesh that shares a material into one mesh,
+// so the GPU draws a few dozen objects instead of over a thousand.
+function mergeStatic(root) {
+  root.updateMatrixWorld(true);
+  const buckets = new Map();
+  const remove = [];
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    for (let p = o; p && p !== root; p = p.parent) if (p.userData.dynamic) return;
+    if (Array.isArray(o.material)) return;
+    const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}`;
+    let geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    if (geo.index) geo = geo.toNonIndexed();
+    for (const name of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
+    if (!geo.attributes.uv) return;
+    if (!buckets.has(key)) buckets.set(key, { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, geos: [] });
+    buckets.get(key).geos.push(geo);
+    remove.push(o);
+  });
+  for (const o of remove) o.parent.remove(o);
+  for (const b of buckets.values()) {
+    const merged = mergeGeometries(b.geos);
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, b.mat);
+    m.castShadow = b.cast;
+    m.receiveShadow = b.recv;
+    m.matrixAutoUpdate = false;
+    root.add(m);
+  }
+  let count = 0;
+  root.traverse(o => { if (o.isMesh) count++; });
+  return count;
 }
 
 export function roomAt(x, z) {

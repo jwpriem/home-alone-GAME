@@ -1,5 +1,24 @@
 // Kevin: a small boy in a red sweater, built from simple shapes.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// Small canvas texture with a knitted rib pattern and a bump map, so the
+// sweater and jeans read as fabric instead of plastic.
+function knit(base, dark, ribs) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const hex = n => '#' + n.toString(16).padStart(6, '0');
+  x.fillStyle = hex(base); x.fillRect(0, 0, 64, 64);
+  x.fillStyle = hex(dark);
+  for (let i = 0; i < 64; i += 64 / ribs) for (let j = 0; j < 64; j += 4) { x.fillRect(i, j, 64 / ribs / 2.5, 2); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const b = new THREE.CanvasTexture(c);
+  b.wrapS = b.wrapT = THREE.RepeatWrapping;
+  return new THREE.MeshStandardMaterial({ map: t, bumpMap: b, bumpScale: 0.6, roughness: 0.95 });
+}
 
 const RADIUS = 0.28;
 const WALK = 3.2;
@@ -8,8 +27,10 @@ const TURN = 3.2; // radians per second
 
 export function createKevin(scene) {
   const g = new THREE.Group();
-  const m = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
-  const skin = m(0xf1c7a3), sweater = m(0xc0262d), jeans = m(0x2c3e66), shoe = m(0x2a1d16), hair = m(0xe0b04f);
+  // matte, clay-like finish
+  const m = (c, rough = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness: rough });
+  const skin = m(0xf1c7a3, 0.7), jeans = knit(0x34507e, 0x2a4068, 6), shoe = m(0x3a2418, 0.6), hair = m(0xd9a640, 0.75);
+  const sweater = knit(0xc0262d, 0x9c1b22, 10), collar = m(0xf4ecdc, 0.9), sole = m(0xe8e0d2, 0.7);
   const part = (geo, mat, x, y, z, parent = g) => {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
@@ -17,31 +38,67 @@ export function createKevin(scene) {
     parent.add(mesh);
     return mesh;
   };
-  const limb = (x, y, w, h, d, mat, end, endMat) => {
+  const capsule = (r, len, mat, x, y, z, parent) => part(new THREE.CapsuleGeometry(r, len, 4, 12), mat, x, y, z, parent);
+  const rbox = (w, h, d, r, mat, x, y, z, parent) => part(new RoundedBoxGeometry(w, h, d, 3, r), mat, x, y, z, parent);
+
+  // legs: jeans capsule with a rounded sneaker
+  const leg = x => {
     const pivot = new THREE.Group();
-    pivot.position.set(x, y, 0);
+    pivot.position.set(x, 0.52, 0);
     g.add(pivot);
-    part(new THREE.BoxGeometry(w, h, d), mat, 0, -h / 2, 0, pivot);
-    if (end) part(new THREE.BoxGeometry(...end), endMat, 0, -h - end[1] / 2 + 0.02, end[2] / 2 - d / 2, pivot);
+    capsule(0.075, 0.3, jeans, 0, -0.2, 0, pivot);
+    rbox(0.15, 0.09, 0.25, 0.04, shoe, 0, -0.45, 0.04, pivot);
+    rbox(0.155, 0.025, 0.255, 0.01, sole, 0, -0.49, 0.04, pivot);
     return pivot;
   };
+  const legL = leg(-0.09), legR = leg(0.09);
 
-  const legL = limb(-0.1, 0.5, 0.15, 0.44, 0.17, jeans, [0.16, 0.08, 0.24], shoe);
-  const legR = limb(0.1, 0.5, 0.15, 0.44, 0.17, jeans, [0.16, 0.08, 0.24], shoe);
-  part(new THREE.BoxGeometry(0.44, 0.44, 0.26), sweater, 0, 0.72, 0);
-  // white zigzag stripe across the sweater
-  part(new THREE.BoxGeometry(0.45, 0.05, 0.27), m(0xf6efe2), 0, 0.8, 0);
-  const armL = limb(-0.29, 0.92, 0.12, 0.4, 0.13, sweater, [0.11, 0.1, 0.12], skin);
-  const armR = limb(0.29, 0.92, 0.12, 0.4, 0.13, sweater, [0.11, 0.1, 0.12], skin);
+  // knitted sweater body, slightly pear shaped, with a cream collar and hem
+  rbox(0.42, 0.46, 0.27, 0.12, sweater, 0, 0.74, 0);
+  part(new THREE.TorusGeometry(0.105, 0.03, 8, 20), collar, 0, 0.97, 0).rotation.x = Math.PI / 2;
+  rbox(0.43, 0.06, 0.28, 0.03, sweater, 0, 0.53, 0);
+  // white zigzag band across the chest
+  const band = part(new THREE.TorusGeometry(0.2, 0.018, 6, 28, Math.PI), collar, 0, 0.84, 0.0);
+  band.rotation.set(Math.PI / 2, 0, 0); band.scale.set(1.05, 0.68, 1);
+
+  const arm = x => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0.92, 0);
+    g.add(pivot);
+    capsule(0.065, 0.26, sweater, 0, -0.17, 0, pivot);
+    part(new THREE.TorusGeometry(0.06, 0.02, 6, 14), collar, 0, -0.33, 0, pivot).rotation.x = Math.PI / 2;
+    part(new THREE.SphereGeometry(0.058, 12, 10), skin, 0, -0.39, 0.01, pivot);
+    return pivot;
+  };
+  const armL = arm(-0.27), armR = arm(0.27);
+
   const head = new THREE.Group();
-  head.position.y = 1.16;
+  head.position.y = 1.2;
   g.add(head);
-  part(new THREE.SphereGeometry(0.2, 16, 12), skin, 0, 0, 0, head);
-  const hairCap = part(new THREE.SphereGeometry(0.215, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.02, -0.02, head);
-  hairCap.rotation.x = -0.25;
-  part(new THREE.SphereGeometry(0.028, 8, 6), m(0x1a1a1a), -0.07, 0.02, 0.18, head);
-  part(new THREE.SphereGeometry(0.028, 8, 6), m(0x1a1a1a), 0.07, 0.02, 0.18, head);
-  part(new THREE.BoxGeometry(0.08, 0.02, 0.02), m(0x9a3b3b), 0, -0.08, 0.19, head);
+  part(new THREE.SphereGeometry(0.075, 12, 8), skin, 0, -0.17, 0, head); // neck
+  const face = part(new THREE.SphereGeometry(0.2, 24, 18), skin, 0, 0, 0, head);
+  face.scale.set(1, 1.04, 0.97);
+  // ears
+  [-1, 1].forEach(s => part(new THREE.SphereGeometry(0.045, 10, 8), skin, s * 0.195, -0.01, 0, head).scale.set(0.6, 1, 0.8));
+  // big, voluminous blond hair: a cap plus soft tufts
+  const cap = part(new THREE.SphereGeometry(0.218, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), hair, 0, 0.025, -0.02, head);
+  cap.rotation.x = -0.28;
+  const tufts = [[-0.12, 0.13, 0.12, 0.08], [0, 0.17, 0.14, 0.085], [0.12, 0.13, 0.12, 0.08], [-0.17, 0.05, 0.02, 0.08], [0.17, 0.05, 0.02, 0.08],
+    [0, 0.2, 0, 0.1], [-0.1, 0.16, -0.12, 0.1], [0.1, 0.16, -0.12, 0.1], [0, 0.05, -0.18, 0.11], [0.06, 0.17, 0.08, 0.07]];
+  for (const [x, y, z, r] of tufts) part(new THREE.SphereGeometry(r, 12, 10), hair, x, y, z, head);
+  // face: eyes with a highlight, eyebrows, little nose and a mouth
+  const dark = m(0x1d1a1a, 0.4), white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-1, 1].forEach(s => {
+    part(new THREE.SphereGeometry(0.03, 12, 10), dark, s * 0.072, 0.015, 0.18, head);
+    part(new THREE.SphereGeometry(0.009, 6, 5), white, s * 0.072 + 0.01, 0.027, 0.207, head);
+    const brow = part(new THREE.CapsuleGeometry(0.009, 0.045, 2, 6), m(0xa9772a), s * 0.075, 0.075, 0.185, head);
+    brow.rotation.z = Math.PI / 2 + s * 0.15;
+  });
+  part(new THREE.SphereGeometry(0.025, 10, 8), m(0xeab08e, 0.7), 0, -0.025, 0.2, head);
+  const mouth = part(new THREE.TorusGeometry(0.035, 0.009, 6, 12, Math.PI), m(0x9a3b3b, 0.6), 0, -0.075, 0.185, head);
+  mouth.rotation.z = Math.PI;
+  // rosy cheeks
+  [-1, 1].forEach(s => part(new THREE.SphereGeometry(0.035, 10, 8), m(0xf0a090, 0.8), s * 0.12, -0.04, 0.15, head).scale.set(1, 0.7, 0.4));
 
   // soft blob shadow so he reads well even in dark corners
   const blob = new THREE.Mesh(new THREE.CircleGeometry(0.32, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 }));

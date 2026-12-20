@@ -8,8 +8,24 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@500;700;800;900&display=swap">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js" } }
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/jsm/" } }
 </script>
+<!-- fetch every module at once instead of one import after another -->
+<link rel="modulepreload" href="./vendor/three.module.min.js">
+<link rel="modulepreload" href="./src/main.js">
+<link rel="modulepreload" href="./src/house.js">
+<link rel="modulepreload" href="./src/textures.js">
+<link rel="modulepreload" href="./src/kevin.js">
+<link rel="modulepreload" href="./src/burglars.js">
+<link rel="modulepreload" href="./src/nav.js">
+<link rel="modulepreload" href="./src/traps.js">
+<link rel="modulepreload" href="./src/audio.js">
+<link rel="modulepreload" href="./vendor/jsm/postprocessing/EffectComposer.js">
+<link rel="modulepreload" href="./vendor/jsm/postprocessing/RenderPass.js">
+<link rel="modulepreload" href="./vendor/jsm/postprocessing/UnrealBloomPass.js">
+<link rel="modulepreload" href="./vendor/jsm/postprocessing/OutputPass.js">
+<link rel="modulepreload" href="./vendor/jsm/geometries/RoundedBoxGeometry.js">
+<link rel="modulepreload" href="./vendor/jsm/utils/BufferGeometryUtils.js">
 </head>
 <body class="title">
 <canvas id="scene"></canvas>

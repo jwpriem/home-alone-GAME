@@ -3,13 +3,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220124711';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220124711';
-import { createNav } from './nav.js?v=20261220124711';
-import { createBurglars } from './burglars.js?v=20261220124711';
-import { createKevin } from './kevin.js?v=20261220124711';
-import { setupTouch } from './touch.js?v=20261220124711';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220124711';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220130335';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220130335';
+import { createNav } from './nav.js?v=20261220130335';
+import { createBurglars } from './burglars.js?v=20261220130335';
+import { createKevin } from './kevin.js?v=20261220130335';
+import { setupTouch } from './touch.js?v=20261220130335';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220130335';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -164,6 +164,14 @@ function readInput(dt) {
   const sx = Math.abs(touch.x) > 0.2 ? touch.x : 0, sy = Math.abs(touch.y) > 0.2 ? -touch.y : 0;
   const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(touch.x, touch.y) > 0.92;
   const iy = THREE.MathUtils.clamp((keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + sy, -1, 1);
+  if (camMode === 'top' && (sx || sy)) {
+    // Touch joystick: Kevin walks where you push it, as seen on screen.
+    const fx = -Math.sin(camAngle), fz = -Math.cos(camAngle); // screen up, on the floor
+    let dx = -fz * sx + fx * sy, dz = fx * sx + fz * sy;
+    const len = Math.hypot(dx, dz);
+    dx /= len; dz /= len;
+    return { world: { dx, dz }, face: null, move: 1, run };
+  }
   if (camMode === 'top') {
     // Tank controls: left/right turn Kevin, up/down walk forward/backward.
     const ix = THREE.MathUtils.clamp((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + sx, -1, 1);

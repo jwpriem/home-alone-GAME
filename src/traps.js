@@ -1,6 +1,6 @@
 // Traps from the film: what they are, how they look, and where they may go.
 import * as THREE from 'three';
-import { roomAt, S, FLOOR_Y, STAIRS, onStairs } from './house.js?v=20261220124711';
+import { roomAt, S, FLOOR_Y, STAIRS, onStairs } from './house.js?v=20261220130335';
 // what to tell the player: a key on a keyboard, a button on a tablet
 const PRESS = () => (document.body.classList.contains('touch') ? 'Tik op Zet val' : 'Druk op E');
 

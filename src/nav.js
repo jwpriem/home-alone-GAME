@@ -1,6 +1,6 @@
 // Grid navigation for the burglars: which cells are walkable, A* paths and line of sight.
 const CELL = 0.5;
-import { S } from './house.js?v=20261220121834';
+import { S } from './house.js?v=20261220122341';
 const W = Math.ceil(20 * S / CELL) + 1, H = Math.ceil(14 * S / CELL) + 1; // the whole house
 const PAD = 0.3; // keep a little distance from walls and furniture
 

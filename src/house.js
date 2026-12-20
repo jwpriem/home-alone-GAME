@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as tex from './textures.js?v=20261220121834';
+import * as tex from './textures.js?v=20261220122341';
 
 export const WALL_H = 3.2;
 // The whole house is built at this scale: rooms, doors and furniture are 15%
@@ -576,6 +576,9 @@ export function buildHouse(scene, quality = 'high') {
 // so the GPU draws a few dozen objects instead of over a thousand.
 function mergeStatic(root) {
   root.updateMatrixWorld(true);
+  // geometry is baked relative to root, because the merged meshes go back into root
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const rel = new THREE.Matrix4();
   const buckets = new Map();
   const remove = [];
   root.traverse(o => {
@@ -583,7 +586,7 @@ function mergeStatic(root) {
     for (let p = o; p && p !== root; p = p.parent) if (p.userData.dynamic) return;
     if (Array.isArray(o.material)) return;
     const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}`;
-    let geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    let geo = o.geometry.clone().applyMatrix4(rel.multiplyMatrices(toRoot, o.matrixWorld));
     if (geo.index) geo = geo.toNonIndexed();
     for (const name of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
     if (!geo.attributes.uv) return;

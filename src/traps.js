@@ -1,6 +1,6 @@
 // Traps from the film: what they are, how they look, and where they may go.
 import * as THREE from 'three';
-import { roomAt, S } from './house.js?v=20261220121834';
+import { roomAt, S } from './house.js?v=20261220122341';
 
 // Places in the house where the special traps belong.
 export const SPOTS = [

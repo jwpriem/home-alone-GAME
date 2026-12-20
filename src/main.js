@@ -1,0 +1,191 @@
+import * as THREE from 'three';
+import { buildHouse, roomAt, ROOMS } from './house.js';
+import { createKevin } from './kevin.js';
+
+// ---------- Renderer, scene, camera ----------
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1a2e);
+
+let viewSize = 13; // world units visible vertically
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+const CAM_OFFSET = new THREE.Vector3(14, 17, 14);
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  const a = w / h;
+  camera.left = -viewSize * a / 2;
+  camera.right = viewSize * a / 2;
+  camera.top = viewSize / 2;
+  camera.bottom = -viewSize / 2;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------- Light ----------
+scene.add(new THREE.HemisphereLight(0xaac4ff, 0x40301f, 0.9));
+const moon = new THREE.DirectionalLight(0xfff1dc, 1.3);
+moon.position.set(22, 30, 10);
+moon.target.position.set(10, 0, 7);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+Object.assign(moon.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 80 });
+moon.shadow.bias = -0.0005;
+scene.add(moon, moon.target);
+
+// ---------- World ----------
+const house = buildHouse(scene);
+const kevin = createKevin(scene);
+
+// Falling snow around (not inside) the house.
+const SNOW = 1800;
+const snowPos = new Float32Array(SNOW * 3);
+for (let i = 0; i < SNOW; i++) {
+  let x, z;
+  do { x = -20 + Math.random() * 60; z = -16 + Math.random() * 50; } while (x > -0.5 && x < 20.5 && z > -0.5 && z < 14.5);
+  snowPos.set([x, Math.random() * 14, z], i * 3);
+}
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snowflakes = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, transparent: true, opacity: 0.9 }));
+scene.add(snowflakes);
+
+// ---------- Input ----------
+const keys = new Set();
+addEventListener('keydown', e => {
+  keys.add(e.code);
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  if (!started && (e.code === 'Space' || e.code === 'Enter')) start();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+addEventListener('wheel', e => {
+  viewSize = THREE.MathUtils.clamp(viewSize + Math.sign(e.deltaY) * 1.2, 8, 24);
+  resize();
+}, { passive: true });
+
+function readInput() {
+  const ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+  const iy = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  // Screen directions in the isometric view: right = (+x,-z), up = (-x,-z).
+  const k = Math.SQRT1_2;
+  return { x: k * (ix - iy), z: -k * (ix + iy), run: keys.has('ShiftLeft') || keys.has('ShiftRight') };
+}
+
+// ---------- HUD ----------
+const $ = id => document.getElementById(id);
+const visited = new Set();
+let currentRoom = null;
+let started = false;
+let toastTimer = 0;
+
+$('room-list').innerHTML = ROOMS.map(r => `<li data-id="${r.id}">${r.name}</li>`).join('');
+
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 2600);
+}
+
+function refreshRooms() {
+  for (const li of $('room-list').children) li.classList.toggle('done', visited.has(li.dataset.id));
+  if (visited.size === ROOMS.length) {
+    $('goal-text').textContent = 'Klaar! Je kent het huis. In de volgende stap ga je vallen zetten.';
+  }
+}
+
+function updateRoom() {
+  const r = roomAt(kevin.state.x, kevin.state.z);
+  if (!r || r.id === currentRoom) return;
+  currentRoom = r.id;
+  $('room-name').textContent = r.name;
+  if (!visited.has(r.id)) {
+    visited.add(r.id);
+    refreshRooms();
+    if (visited.size === ROOMS.length) toast('Alle kamers verkend!');
+    else if (visited.size > 1) toast(`Nieuwe kamer: ${r.name}`);
+  }
+}
+
+function start() {
+  if (started) return;
+  started = true;
+  $('start').hidden = true;
+  $('hud').hidden = false;
+  canvas.focus();
+}
+$('start-btn').addEventListener('click', start);
+
+// Keep progress when the page reloads for a new version.
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ x: kevin.state.x, z: kevin.state.z, visited: [...visited], started }));
+function restore(d = {}) {
+  if (typeof d.x === 'number') { kevin.state.x = d.x; kevin.state.z = d.z; }
+  (d.visited || []).forEach(id => visited.add(id));
+  refreshRooms();
+  if (d.started) start();
+}
+if (hot?.ready) hot.ready(restore); else restore(hot?.data ?? {});
+
+// ---------- Cutaway walls ----------
+// Walls between the camera and Kevin sink down so you can always see him.
+const LOW = 0.35;
+function updateWalls(dt) {
+  const { x, z } = kevin.state;
+  for (const w of house.walls) {
+    const inFront = w.alongX ? w.fixed > z + 0.3 : w.fixed > x + 0.3;
+    const target = inFront ? LOW : w.fullH;
+    w.h += (target - w.h) * Math.min(1, dt * 8);
+    w.mesh.scale.y = w.h;
+    w.mesh.position.y = w.h / 2;
+    if (w.deco) w.deco.visible = w.h > 1.8;
+  }
+}
+
+// ---------- Loop ----------
+const camTarget = new THREE.Vector3(kevin.state.x, 0, kevin.state.z);
+const clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  kevin.update(dt, started ? readInput() : { x: 0, z: 0 }, house.colliders);
+  updateRoom();
+  updateWalls(dt);
+
+  camTarget.lerp(new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z), Math.min(1, dt * 5));
+  camera.position.copy(camTarget).add(CAM_OFFSET);
+  camera.lookAt(camTarget);
+
+  for (const l of house.lights) {
+    l.light.intensity = l.flicker ? l.base * (0.8 + 0.2 * Math.sin(t * 13) * Math.sin(t * 7.3)) : l.base;
+  }
+  for (const b of house.twinkles) {
+    b.m.color.copy(b.color).multiplyScalar(0.55 + 0.45 * (Math.sin(t * 2.2 + b.phase) > 0 ? 1 : 0.3));
+  }
+  const p = snowGeo.attributes.position.array;
+  for (let i = 0; i < SNOW; i++) {
+    p[i * 3 + 1] -= dt * (0.6 + (i % 5) * 0.12);
+    p[i * 3] += Math.sin(t + i) * dt * 0.15;
+    if (p[i * 3 + 1] < 0) p[i * 3 + 1] = 14;
+  }
+  snowGeo.attributes.position.needsUpdate = true;
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Handy for testing in the browser console.
+window.game = { kevin, house, start };

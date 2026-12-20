@@ -76,9 +76,8 @@ addEventListener('wheel', e => {
 function readInput() {
   const ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   const iy = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-  // Screen directions in the isometric view: right = (+x,-z), up = (-x,-z).
-  const k = Math.SQRT1_2;
-  return { x: k * (ix - iy), z: -k * (ix + iy), run: keys.has('ShiftLeft') || keys.has('ShiftRight') };
+  // Move along the house's own axes: forward = towards the back wall (-z), right = east (+x).
+  return { x: ix, z: -iy, run: keys.has('ShiftLeft') || keys.has('ShiftRight') };
 }
 
 // ---------- HUD ----------

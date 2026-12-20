@@ -2,6 +2,7 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { S } from './house.js?v=20261220121834';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side
@@ -86,8 +87,8 @@ function buildModel(o) {
 
 export function createBurglars(scene, nav, doors) {
   const defs = [
-    { name: 'Harry', coat: 0x4a3626, pants: 0x2b2b33, scarf: 0x7a2a2a, hat: 0x1f1f22, scale: 1.0, door: 'front', out: { x: 9.3, z: 17 }, in: { x: 9.3, z: 12.6 }, delay: 4, chase: 3.0, lines: ['Daar is ie!', 'Hé, jochie!'] },
-    { name: 'Marv', coat: 0x5a5236, pants: 0x3a3226, scarf: 0x2f4a3a, scale: 1.12, crowbar: true, door: 'back', out: { x: 16.6, z: -3 }, in: { x: 16.6, z: 1.4 }, delay: 10, chase: 3.1, lines: ['Ik zie je!', 'Kom hier, knul!'] },
+    { name: 'Harry', coat: 0x4a3626, pants: 0x2b2b33, scarf: 0x7a2a2a, hat: 0x1f1f22, scale: 1.0, door: 'front', out: { x: 9.3 * S, z: 17 * S }, in: { x: 9.3 * S, z: 14 * S - 1.4 }, delay: 4, chase: 3.0, lines: ['Daar is ie!', 'Hé, jochie!'] },
+    { name: 'Marv', coat: 0x5a5236, pants: 0x3a3226, scarf: 0x2f4a3a, scale: 1.12, crowbar: true, door: 'back', out: { x: 16.6 * S, z: -3 * S }, in: { x: 16.6 * S, z: 1.4 }, delay: 10, chase: 3.1, lines: ['Ik zie je!', 'Kom hier, knul!'] },
   ];
   const list = defs.map(d => {
     const model = buildModel(d);

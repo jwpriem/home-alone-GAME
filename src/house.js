@@ -4,9 +4,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as tex from './textures.js';
+import * as tex from './textures.js?v=20261220121834';
 
 export const WALL_H = 3.2;
+// The whole house is built at this scale: rooms, doors and furniture are 15%
+// bigger than the floor plan numbers below, while Kevin and the burglars keep
+// their size, so there is more room to run around.
+export const S = 1.15;
 const T = 0.2; // wall thickness
 const SILL = 0.95, LINTEL = 2.35, WIN_W = 1.3;
 
@@ -43,6 +47,7 @@ export function buildHouse(scene, quality = 'high') {
   const twinkles = [];
   const flames = [];
   const root = new THREE.Group();
+  root.scale.setScalar(S);
   scene.add(root);
 
   // Shared materials, so that meshes can be merged per material.
@@ -561,6 +566,9 @@ export function buildHouse(scene, quality = 'high') {
   pointLight(0xffe0b0, 4, 16.5, 2.4, 2.5, { distance: 8, outside: true });
 
   const drawCalls = mergeStatic(root);
+  // Hand out everything game logic uses in world (scaled) coordinates.
+  for (const c of colliders) { c.minX *= S; c.maxX *= S; c.minZ *= S; c.maxZ *= S; }
+  for (const w of walls) { w.fixed *= S; w.min *= S; w.max *= S; }
   return { colliders, walls, lights, twinkles, doors, flames, drawCalls };
 }
 
@@ -599,5 +607,6 @@ function mergeStatic(root) {
 }
 
 export function roomAt(x, z) {
+  x /= S; z /= S;
   return ROOMS.find(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1) || null;
 }

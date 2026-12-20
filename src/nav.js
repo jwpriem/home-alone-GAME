@@ -1,6 +1,7 @@
 // Grid navigation for the burglars: which cells are walkable, A* paths and line of sight.
 const CELL = 0.5;
-const W = 40, H = 28; // 20 x 14 metres
+import { S } from './house.js?v=20261220121834';
+const W = Math.ceil(20 * S / CELL) + 1, H = Math.ceil(14 * S / CELL) + 1; // the whole house
 const PAD = 0.3; // keep a little distance from walls and furniture
 
 export function createNav(colliders) {
@@ -91,7 +92,7 @@ export function createNav(colliders) {
   }
 
   // Sight: only walls block the view (not furniture), on a finer grid.
-  const SC = 0.25, SW = 80, SH = 56;
+  const SC = 0.25, SW = Math.ceil(20 * S / SC) + 2, SH = Math.ceil(14 * S / SC) + 2;
   const seeThrough = new Uint8Array(SW * SH).fill(1);
   for (const c of colliders) {
     if (!c.wall) continue;

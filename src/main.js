@@ -3,12 +3,12 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildHouse, roomAt, WALL_H } from './house.js';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js';
-import { createNav } from './nav.js';
-import { createBurglars } from './burglars.js';
-import { createKevin } from './kevin.js';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js';
+import { buildHouse, roomAt, WALL_H, S } from './house.js?v=20261220121834';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220121834';
+import { createNav } from './nav.js?v=20261220121834';
+import { createBurglars } from './burglars.js?v=20261220121834';
+import { createKevin } from './kevin.js?v=20261220121834';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220121834';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -91,10 +91,10 @@ scene.add(new THREE.HemisphereLight(0x7d95c9, 0x6a4528, 0.55));
 // frames and muntins cast their shadows across the floors.
 const moon = new THREE.DirectionalLight(0xa8c0ff, 1.5);
 moon.position.set(-1, 13, -6);
-moon.target.position.set(10, 0, 7);
+moon.target.position.set(10 * S, 0, 7 * S);
 moon.castShadow = true;
 moon.shadow.mapSize.set(2048, 2048);
-Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 60 });
+Object.assign(moon.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 60 });
 moon.shadow.bias = -0.0006;
 moon.shadow.normalBias = 0.02;
 scene.add(moon, moon.target);
@@ -108,7 +108,7 @@ const SNOW = 1800;
 const snowPos = new Float32Array(SNOW * 3);
 for (let i = 0; i < SNOW; i++) {
   let x, z;
-  do { x = -20 + Math.random() * 60; z = -16 + Math.random() * 50; } while (x > -0.5 && x < 20.5 && z > -0.5 && z < 14.5);
+  do { x = -20 + Math.random() * 60; z = -16 + Math.random() * 50; } while (x > -0.5 && x < 20 * S + 0.5 && z > -0.5 && z < 14 * S + 0.5);
   snowPos.set([x, Math.random() * 14, z], i * 3);
 }
 const snowGeo = new THREE.BufferGeometry();
@@ -496,7 +496,7 @@ function startPolice() {
     w.position.set(x, 0.35, z);
     car.add(w);
   }));
-  car.position.set(-14, 0, 26.5);
+  car.position.set(-14, 0, 26.5 * S);
   police.add(car);
   police.userData = { car, red, blue };
   scene.add(police);
@@ -504,7 +504,7 @@ function startPolice() {
 function updatePolice(dt, t) {
   const u = police.userData;
   if (!u.car) return;
-  if (u.car.position.x < 9.3) u.car.position.x = Math.min(9.3, u.car.position.x + dt * 14);
+  if (u.car.position.x < 9.3 * S) u.car.position.x = Math.min(9.3 * S, u.car.position.x + dt * 14);
   const on = Math.sin(t * 12) > 0;
   u.red.intensity = on ? 12 : 0;
   u.blue.intensity = on ? 0 : 12;
@@ -610,7 +610,7 @@ function updateWalls(dt) {
 
 // ---------- Minimap ----------
 const mm = $('minimap').getContext('2d');
-const MS = 22; // pixels per metre on the 440 x 308 canvas
+const MS = 22 / S; // pixels per metre on the 440 x 308 canvas (the house is S x the floor plan)
 const TRAP_COLORS = { cars: '#d23b3b', balls: '#2f8fd8', ice: '#bfe6ff', torch: '#ff8a2a', paint: '#f6efe2' };
 function drawMinimap(t) {
   if ($('hud').hidden) return;
@@ -620,7 +620,7 @@ function drawMinimap(t) {
   const room = roomAt(kevin.state.x, kevin.state.z);
   if (room) {
     mm.fillStyle = 'rgba(242, 169, 59, 0.25)';
-    mm.fillRect(room.x0 * MS, room.z0 * MS, (room.x1 - room.x0) * MS, (room.z1 - room.z0) * MS);
+    mm.fillRect(room.x0 * 22, room.z0 * 22, (room.x1 - room.x0) * 22, (room.z1 - room.z0) * 22);
   }
   for (const w of house.walls) {
     mm.strokeStyle = w.door ? (w.mesh.visible ? '#8c4a2a' : '#ff5050') : '#f6efe2';
@@ -669,7 +669,7 @@ function drawMinimap(t) {
 }
 
 // ---------- Loop ----------
-const camTarget = new THREE.Vector3(10, 0, 7);
+const camTarget = new THREE.Vector3(10 * S, 0, 7 * S);
 let camAngle = Math.PI / 4;
 let zoomed = false;
 const clock = new THREE.Clock();
@@ -717,9 +717,9 @@ function frame() {
   const title = phase === 'title';
   if (title || camMode === 'top') {
     cam = camera;
-    const want = title ? 19 : 13;
+    const want = title ? 19 * S : 13;
     if (Math.abs(viewSize - want) > 0.01 && !zoomed) { viewSize += (want - viewSize) * Math.min(1, rawDt * 2); fitCameras(); }
-    const focus = title ? new THREE.Vector3(10, 0, 7) : new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z);
+    const focus = title ? new THREE.Vector3(10 * S, 0, 7 * S) : new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z);
     camTarget.lerp(focus, Math.min(1, rawDt * (title ? 1 : 5)));
     const ang = Math.PI / 4 + (title ? Math.sin(t * 0.12) * 0.35 : 0);
     camAngle += (ang - camAngle) * Math.min(1, rawDt * 2);

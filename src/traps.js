@@ -1,12 +1,12 @@
 // Traps from the film: what they are, how they look, and where they may go.
 import * as THREE from 'three';
-import { roomAt } from './house.js';
+import { roomAt, S } from './house.js?v=20261220121834';
 
 // Places in the house where the special traps belong.
 export const SPOTS = [
-  { id: 'front', name: 'de voordeur', label: 'Voordeur', fits: 'ijs of brander', x: 9.3, z: 13.35 },
-  { id: 'back', name: 'de achterdeur', label: 'Achterdeur', fits: 'ijs of brander', x: 16.6, z: 0.65 },
-  { id: 'stairs', name: 'boven aan de trap', label: 'Boven aan de trap', fits: 'verfblikken', x: 11.2, z: 6.1 },
+  { id: 'front', name: 'de voordeur', label: 'Voordeur', fits: 'ijs of brander', x: 9.3 * S, z: 14 * S - 0.65 },
+  { id: 'back', name: 'de achterdeur', label: 'Achterdeur', fits: 'ijs of brander', x: 16.6 * S, z: 0.65 },
+  { id: 'stairs', name: 'boven aan de trap', label: 'Boven aan de trap', fits: 'verfblikken', x: 11.2 * S, z: 6.1 * S },
 ];
 
 export const TRAPS = [

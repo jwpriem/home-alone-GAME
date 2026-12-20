@@ -3,13 +3,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220130335';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220130335';
-import { createNav } from './nav.js?v=20261220130335';
-import { createBurglars } from './burglars.js?v=20261220130335';
-import { createKevin } from './kevin.js?v=20261220130335';
-import { setupTouch } from './touch.js?v=20261220130335';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220130335';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220140352';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220140352';
+import { createNav } from './nav.js?v=20261220140352';
+import { createBurglars } from './burglars.js?v=20261220140352';
+import { createKevin } from './kevin.js?v=20261220140352';
+import { setupTouch } from './touch.js?v=20261220140352';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220140352';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -149,6 +149,7 @@ addEventListener('keydown', e => {
   if (n >= 1 && n <= TRAPS.length) select(TRAPS[n - 1].id);
   if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') placeTrap();
   if (e.code === 'KeyQ' || e.code === 'Backspace') pickUpTrap();
+  if (e.code === 'KeyF') whistle();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -202,6 +203,7 @@ const touch = setupTouch({
     if (paused || (phase !== 'prep' && phase !== 'night')) return;
     if (act === 'place') placeTrap();
     else if (act === 'pickup') pickUpTrap();
+    else if (act === 'whistle') whistle();
     else if (act === 'cam') setCamMode(CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % 3]);
   },
 });
@@ -413,6 +415,20 @@ function pop(x, y, z, text, size) {
   setTimeout(() => el.remove(), 1300);
 }
 
+// Whistle (F): lures every burglar who is not chasing you to where you stand.
+let whistleAt = null, whistleCool = 0;
+const WHISTLE_COOL = 5;
+function whistle() {
+  if (paused || phase !== 'night') { if (phase === 'prep') toast('Fluiten werkt pas als de boeven er zijn'); return; }
+  if (whistleCool > 0) return sfx.nope();
+  const k = kevin.state;
+  whistleAt = { x: k.x, z: k.z, floor: k.floor };
+  whistleCool = WHISTLE_COOL;
+  noise = Math.max(noise, 70);
+  sfx.whistle();
+  pop(k.x, k.y + 1.9, k.z, '♪ FIEW-FIEUW!', 'small');
+}
+
 const NOISE_WORDS = [[25, 'stil'], [60, 'hoorbaar'], [101, 'luid!']];
 function updateNight(dt, t, input) {
   if (phase !== 'night') return;
@@ -423,9 +439,14 @@ function updateNight(dt, t, input) {
   $('noise-fill').style.width = noise + '%';
   $('noise-panel').classList.toggle('loud', noise > 60);
   $('noise-word').textContent = NOISE_WORDS.find(([max]) => noise < max)[1];
+  if (whistleCool > 0) whistleCool = Math.max(0, whistleCool - dt);
+  $('whistle-btn').classList.toggle('cool', whistleCool > 0);
+  const whistled = whistleAt;
+  whistleAt = null;
   burglars.update(dt, t, {
     kevin: kevin.state,
     noise,
+    whistle: whistled,
     traps,
     onTrap(b, p) {
       traps.consume(p);

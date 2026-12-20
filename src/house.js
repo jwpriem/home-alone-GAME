@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as tex from './textures.js?v=20261220130335';
+import * as tex from './textures.js?v=20261220140352';
 
 export const WALL_H = 3.2;
 // The whole house is built at this scale: rooms, doors and furniture are 15%
@@ -698,7 +698,7 @@ export function buildHouse(scene, quality = 'high') {
   });
   rbox(1.6, 2.1, 0.6, 0.04, M.mahogany, 4.0, 0, 13.6); // wardrobe
   [-0.38, 0.38].forEach(dx => mesh(new THREE.SphereGeometry(0.03, 8, 6), M.brass, 4.0 + dx * 0.2, 1.1, 13.28));
-  addCollider(4.0, 13.6, 1.65, 0.65);
+  addCollider(4.0, 13.6, 1.65, 0.65, { cover: true });
   rbox(1.4, 0.85, 0.5, 0.04, M.mahogany, 4.2, 0, 6.4); // dresser
   for (const y of [0.25, 0.55]) for (const dx of [-0.35, 0.35]) mesh(new THREE.SphereGeometry(0.025, 8, 6), M.brass, 4.2 + dx, y, 6.67);
   addCollider(4.2, 6.4, 1.45, 0.55);
@@ -712,7 +712,7 @@ export function buildHouse(scene, quality = 'high') {
   const top = bed(19.0, 1.4, 0, 1.0, 2.0, M.green);
   top.position.y = 1.2;
   [[-0.5, -1], [0.5, -1], [-0.5, 1], [0.5, 1]].forEach(([x, z]) => cyl(0.04, 0.04, 2.0, M.darkWood, 19.0 + x, 0, 1.4 + z * 0.95));
-  addCollider(19.0, 1.4, 1.15, 2.1);
+  addCollider(19.0, 1.4, 1.15, 2.1, { cover: true });
   rbox(1.2, 0.7, 0.5, 0.03, M.darkWood, 15, 0, 0.4);
   rbox(0.7, 0.4, 0.35, 0.02, M.glass, 15, 0.7, 0.4);
   mesh(new THREE.SphereGeometry(0.05, 8, 6), M.black, 15.05, 0.76, 0.4); // the tarantula!
@@ -732,6 +732,80 @@ export function buildHouse(scene, quality = 'high') {
   rbox(0.42, 0.5, 0.18, 0.05, M.white, 18.0, 0.35, 13.85);
   addCollider(18.0, 13.6, 0.45, 0.6);
   pointLight(0xfff0d8, 5, 16, upY(2.6), 9.5, { distance: 9, outside: true });
+
+  // ---- Hiding places upstairs: tall things that block the burglars' view ----
+  // (cover colliders cut the view cone, see nav.js)
+  const closet = (x, z, rot, w, h, d, mat) => {
+    const g = group(x, z, rot);
+    rbox(w, h, d, 0.04, mat, 0, 0, 0, g);
+    box(0.02, h - 0.3, 0.01, M.darkWood, 0, 0.15, d / 2 + 0.005, g); // the seam between the doors
+    [-0.06, 0.06].forEach(dx => mesh(new THREE.SphereGeometry(0.03, 8, 6), M.brass, dx, h * 0.52, d / 2 + 0.02, g));
+    rbox(w + 0.06, 0.06, d + 0.06, 0.02, M.darkWood, 0, h, 0, g); // crown
+    return g;
+  };
+  const along = (rot, w, d) => (Math.abs(Math.sin(rot)) > 0.5 ? [d, w] : [w, d]); // collider size after turning
+  const cover = (x, z, rot, w, d) => { const [cw, cd] = along(rot, w + 0.05, d + 0.05); addCollider(x, z, cw, cd, { cover: true }); };
+
+  // Kevin's room: a big closet, and a blanket fort made from chairs
+  closet(0.38, 4.5, Math.PI / 2, 1.4, 2.0, 0.6, M.mahogany);
+  cover(0.38, 4.5, Math.PI / 2, 1.4, 0.6);
+  {
+    const g = group(5.2, 5.15, 0);
+    const tent = mesh(new THREE.ConeGeometry(0.85, 1.5, 4, 1, true), std(0xc0262d, { roughness: 0.95, side: THREE.DoubleSide }), 0, 0.75, 0, g);
+    tent.rotation.y = Math.PI / 4;
+    tent.scale.set(1, 1, 0.8);
+    mesh(new THREE.SphereGeometry(0.05, 8, 6), M.brass, 0, 1.52, 0, g);
+    const flag = mesh(new THREE.PlaneGeometry(0.3, 0.18), std(0xf2a93b, { side: THREE.DoubleSide }), 0.15, 1.62, 0, g);
+    flag.castShadow = false;
+    cover(5.2, 5.15, 0, 1.2, 0.95);
+  }
+
+  // Parents' room: a folding dressing screen in the corner
+  {
+    const g = group(5.7, 12.0, Math.PI / 2);
+    [-0.52, 0, 0.52].forEach((dx, i) => {
+      const p = rbox(0.5, 1.75, 0.05, 0.02, i === 1 ? M.cream : M.red, dx, 0.05, (i === 1 ? 0.08 : 0), g);
+      p.rotation.y = i === 1 ? 0 : (i === 0 ? 0.35 : -0.35);
+      leg(0.05, M.darkWood, dx, 0, g, 0.03, 0.03);
+    });
+    cover(5.7, 12.0, Math.PI / 2, 1.6, 0.3);
+  }
+
+  // Buzz's room: a closet and a stack of moving boxes
+  closet(19.6, 4.4, -Math.PI / 2, 1.3, 2.0, 0.6, M.darkWood);
+  cover(19.6, 4.4, -Math.PI / 2, 1.3, 0.6);
+  {
+    const card = std(0xa9804f, { roughness: 0.95 });
+    rbox(0.9, 0.6, 0.7, 0.03, card, 13.2, 0, 4.7);
+    rbox(0.8, 0.5, 0.65, 0.03, card, 13.25, 0.6, 4.72);
+    rbox(0.6, 0.4, 0.5, 0.03, card, 13.15, 1.1, 4.68).rotation.y = 0.2;
+    cover(13.2, 4.7, 0, 0.9, 0.7);
+  }
+
+  // Bathroom: a tall linen cabinet and a shower with a curtain
+  closet(19.65, 6.5, -Math.PI / 2, 0.9, 1.9, 0.5, M.cabinet);
+  cover(19.65, 6.5, -Math.PI / 2, 0.9, 0.5);
+  {
+    box(1.1, 0.08, 1.1, M.white, 13.0, 0, 13.35);
+    cyl(0.02, 0.02, 1.1, M.brass, 13.0, 1.55, 12.8, up, 6).rotation.z = Math.PI / 2;
+    const curtain = mesh(new THREE.PlaneGeometry(1.1, 1.9, 8, 1), std(0x9fd0e0, { roughness: 0.6, side: THREE.DoubleSide }), 13.0, 1.15, 12.8, up, false);
+    const pos = curtain.geometry.attributes.position; // folds
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 18) * 0.04);
+    curtain.geometry.computeVertexNormals();
+    addCollider(13.0, 13.35, 1.15, 1.15, { cover: true });
+  }
+
+  // Landing: a grandfather clock and a linen cupboard
+  {
+    const g = group(7.35, 6.6, Math.PI / 2);
+    rbox(0.5, 2.1, 0.35, 0.03, M.mahogany, 0, 0, 0, g);
+    mesh(new THREE.CircleGeometry(0.16, 20), M.cream, 0, 1.75, 0.18, g, false);
+    box(0.02, 0.5, 0.01, M.brass, 0, 0.7, 0.18, g);
+    mesh(new THREE.SphereGeometry(0.07, 12, 8), M.brass, 0, 0.5, 0.19, g);
+    cover(7.35, 6.6, Math.PI / 2, 0.5, 0.35);
+  }
+  closet(11.5, 0.38, 0, 1.0, 2.0, 0.55, M.mahogany);
+  cover(11.5, 0.38, 0, 1.0, 0.55);
 
   floor = 0; base = root; shadows = true;
 

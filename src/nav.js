@@ -1,6 +1,6 @@
 // Grid navigation for the burglars on both floors: which cells are walkable,
 // A* paths (also up and down the staircase) and line of sight.
-import { S, onStairs, rampY, FLOOR_Y } from './house.js?v=20261220130335';
+import { S, onStairs, rampY, FLOOR_Y } from './house.js?v=20261220140352';
 
 const CELL = 0.5;
 const W = Math.ceil(20 * S / CELL) + 1, H = Math.ceil(14 * S / CELL) + 1; // the whole house
@@ -104,18 +104,25 @@ export function createNav(colliders) {
     return true;
   }
 
-  function randomPoint() {
+  // A random walkable spot; with near = { x, z, floor, r } one close to that spot on that floor.
+  function randomPoint(near) {
+    if (near) for (let k = 0; k < 300; k++) {
+      const x = near.x + (Math.random() * 2 - 1) * near.r, z = near.z + (Math.random() * 2 - 1) * near.r;
+      if (Math.hypot(x - near.x, z - near.z) > near.r || onStairs(x, z) || !walkable(x, z, near.floor)) continue;
+      const [i, j] = cellOf(x, z);
+      return point(near.floor * N + j * W + i);
+    }
     for (;;) {
       const n = Math.floor(Math.random() * N * 2);
       if (open[n] && !onStairs(point(n).x, point(n).z)) return point(n);
     }
   }
 
-  // Sight: only walls block the view (not furniture), on a finer grid per floor.
+  // Sight: only walls and tall cover furniture block the view, on a finer grid per floor.
   const SC = 0.25, SW = Math.ceil(20 * S / SC) + 2, SH = Math.ceil(14 * S / SC) + 2;
   const seeThrough = [new Uint8Array(SW * SH).fill(1), new Uint8Array(SW * SH).fill(1)];
   for (const c of colliders) {
-    if (!c.wall) continue;
+    if (!c.wall && !c.cover) continue; // tall furniture you can hide behind blocks the view too
     for (let j = Math.max(0, Math.floor(c.minZ / SC)); j <= Math.min(SH - 1, Math.floor(c.maxZ / SC)); j++)
       for (let i = Math.max(0, Math.floor(c.minX / SC)); i <= Math.min(SW - 1, Math.floor(c.maxX / SC)); i++) seeThrough[c.floor][j * SW + i] = 0;
   }

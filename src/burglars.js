@@ -2,7 +2,7 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { S, levelAt, onStairs } from './house.js?v=20261220130335';
+import { S, levelAt, onStairs } from './house.js?v=20261220140352';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side
@@ -94,7 +94,7 @@ export function createBurglars(scene, nav, doors) {
     const model = buildModel(d);
     scene.add(model.body);
     model.body.visible = false;
-    return { ...d, ...model, x: d.out.x, z: d.out.z, facing: 0, state: 'waiting', wait: d.delay, path: [], replan: 0, phase: 0, bubble: '', bubbleT: 0, stunT: 0, stunKind: null, lastSeen: null, memory: 0, hits: 0, sus: 0, y: 0, floor: 0 };
+    return { ...d, ...model, x: d.out.x, z: d.out.z, facing: 0, state: 'waiting', wait: d.delay, path: [], replan: 0, phase: 0, bubble: '', bubbleT: 0, stunT: 0, stunKind: null, lastSeen: null, memory: 0, hits: 0, sus: 0, focus: null, y: 0, floor: 0 };
   });
 
   const say = (b, text, t = 2) => { b.bubble = text; b.bubbleT = t; };
@@ -176,6 +176,9 @@ export function createBurglars(scene, nav, doors) {
     b.path = [];
     b.hits++;
     say(b, pick(s.say), 2.2);
+    // He knows now that the kid is around here: search this part of the house
+    // for a while instead of wandering off (the paint cans even send him back up).
+    b.focus = { x: b.trapAt.x, z: b.trapAt.z, floor: b.trapAt.floor, r: 7, t: 22 };
   }
 
   // ctx: { kevin, noise, traps, onTrap(b, trap), onCatch(b) }
@@ -207,9 +210,19 @@ export function createBurglars(scene, nav, doors) {
         if (b.stunT <= 0) {
           b.state = 'search';
           b.flame.visible = false;
-          say(b, b.name === 'Harry' ? 'Nu ben je echt de klos!' : 'Grrr...', 1.6);
+          const up = b.focus && b.focus.floor === 1 && b.floor === 0;
+          say(b, up ? 'Hij zit boven! Erachteraan!' : b.name === 'Harry' ? 'Nu ben je echt de klos!' : 'Grrr...', 1.8);
         }
       } else {
+        if (b.focus && (b.focus.t -= dt) <= 0) b.focus = null;
+        // Kevin whistles: everyone who is not busy chasing comes to have a look.
+        if (ctx.whistle && b.state !== 'chase') {
+          say(b, pick(['Hé! Wat was dat?', 'Een fluitje?!', 'Daar zit ie!']), 1.8);
+          b.state = 'listen';
+          b.path = [];
+          b.lastSeen = { ...ctx.whistle };
+          b.focus = { ...ctx.whistle, r: 5, t: 15 };
+        }
         // Look and listen for Kevin.
         // They need a moment to notice Kevin (faster when he is close),
         // so a quick dash through the edge of a cone is not instantly fatal.
@@ -242,7 +255,11 @@ export function createBurglars(scene, nav, doors) {
             b.replan = 0.4;
           }
           const arrived = followPath(b, b.chase, dt);
-          if (arrived && b.memory <= 0) { b.state = 'search'; say(b, 'Waar is ie heen?', 1.6); }
+          if (arrived && b.memory <= 0) {
+            b.state = 'search';
+            b.focus = { x: ls.x, z: ls.z, floor: ls.floor, r: 6, t: 15 };
+            say(b, 'Waar is ie heen?', 1.6);
+          }
         } else if (b.state === 'listen') {
           walking = true;
           if (!b.path.length) b.path = nav.path(b.x, b.z, b.lastSeen.x, b.lastSeen.z, b.floor, b.lastSeen.floor);
@@ -254,7 +271,7 @@ export function createBurglars(scene, nav, doors) {
         } else { // search: walk to random places in the house
           walking = true;
           if (!b.path.length) {
-            const p = nav.randomPoint();
+            const p = nav.randomPoint(b.focus && b.focus.t > 0 ? b.focus : null);
             b.path = nav.path(b.x, b.z, p.x, p.z, b.floor, p.floor);
           }
           if (followPath(b, 2.0, dt)) { b.state = 'look'; b.stunT = 1 + Math.random() * 1.5; }
@@ -268,6 +285,7 @@ export function createBurglars(scene, nav, doors) {
         for (const p of [...ctx.traps.placed]) {
           const reach = p.type === 'torch' ? 1.1 : p.type === 'paint' ? 0.8 : 0.55;
           if (Math.hypot(p.x - b.x, p.z - b.z) < reach && Math.abs((p.y || 0) - b.y) < 1.2) {
+            b.trapAt = { x: p.x, z: p.z, floor: (p.y || 0) > 1 ? 1 : 0 };
             stun(b, p.type);
             ctx.onTrap(b, p);
             break;
@@ -313,7 +331,7 @@ export function createBurglars(scene, nav, doors) {
   }
 
   function reset() {
-    list.forEach(b => Object.assign(b, { x: b.out.x, z: b.out.z, y: 0, floor: 0, sus: 0, facing: 0, state: 'waiting', wait: b.delay, path: [], bubble: '', bubbleT: 0, hits: 0, stunT: 0 }));
+    list.forEach(b => Object.assign(b, { x: b.out.x, z: b.out.z, y: 0, floor: 0, sus: 0, facing: 0, state: 'waiting', wait: b.delay, path: [], focus: null, bubble: '', bubbleT: 0, hits: 0, stunT: 0 }));
     list.forEach(b => { b.cone.visible = false; b.body.visible = false; b.flame.visible = false; b.g.rotation.x = 0; });
   }
 

@@ -201,6 +201,11 @@ export const sfx = {
   nope() { tone(180, now(), 0.18, { type: 'square', vol: 0.12 }); },
   tick() { tone(1200, now(), 0.05, { type: 'square', vol: 0.06 }); },
   spotted() { const t = now(); [0, 6, 12].forEach((s, i) => tone(N(s - 5), t + i * 0.06, 0.35, { type: 'sawtooth', vol: 0.1 })); },
+  whistle() { // a cheeky two-note whistle
+    const t = now();
+    tone(1300, t, 0.22, { type: 'sine', vol: 0.22, attack: 0.03, slide: 1.7 });
+    tone(2100, t + 0.26, 0.42, { type: 'sine', vol: 0.22, attack: 0.03, slide: 0.55 });
+  },
   hey() { tone(300, now(), 0.25, { type: 'sawtooth', vol: 0.12, slide: 1.6 }); },
   trap(type) {
     const t = now();

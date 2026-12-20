@@ -10,21 +10,21 @@
 <title>Kevin's huis – Level 1</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@500;700;800;900&display=swap">
-<link rel="stylesheet" href="./style.css?v=20261220130335">
+<link rel="stylesheet" href="./style.css?v=20261220140352">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/jsm/" } }
 </script>
 <!-- fetch every module at once instead of one import after another -->
 <link rel="modulepreload" href="./vendor/three.module.min.js">
-<link rel="modulepreload" href="./src/main.js?v=20261220130335">
-<link rel="modulepreload" href="./src/house.js?v=20261220130335">
-<link rel="modulepreload" href="./src/textures.js?v=20261220130335">
-<link rel="modulepreload" href="./src/kevin.js?v=20261220130335">
-<link rel="modulepreload" href="./src/burglars.js?v=20261220130335">
-<link rel="modulepreload" href="./src/nav.js?v=20261220130335">
-<link rel="modulepreload" href="./src/traps.js?v=20261220130335">
-<link rel="modulepreload" href="./src/audio.js?v=20261220130335">
-<link rel="modulepreload" href="./src/touch.js?v=20261220130335">
+<link rel="modulepreload" href="./src/main.js?v=20261220140352">
+<link rel="modulepreload" href="./src/house.js?v=20261220140352">
+<link rel="modulepreload" href="./src/textures.js?v=20261220140352">
+<link rel="modulepreload" href="./src/kevin.js?v=20261220140352">
+<link rel="modulepreload" href="./src/burglars.js?v=20261220140352">
+<link rel="modulepreload" href="./src/nav.js?v=20261220140352">
+<link rel="modulepreload" href="./src/traps.js?v=20261220140352">
+<link rel="modulepreload" href="./src/audio.js?v=20261220140352">
+<link rel="modulepreload" href="./src/touch.js?v=20261220140352">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/EffectComposer.js">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/RenderPass.js">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/UnrealBloomPass.js">
@@ -85,6 +85,7 @@
       <span class="trapkeys"><kbd>1</kbd>–<kbd>5</kbd> kies een val</span>
       <span class="trapkeys"><kbd>E</kbd> val zetten</span>
       <span class="trapkeys"><kbd>Q</kbd> val oppakken</span>
+      <span><kbd>F</kbd> fluiten: lokt de boeven naar je toe</span>
       <span><kbd>Esc</kbd> pauze</span>
     </div>
   </section>
@@ -105,6 +106,7 @@
   <div id="touch-buttons" class="touch-only">
     <button type="button" data-act="place" class="tb big">Zet<br>val</button>
     <button type="button" data-act="pickup" class="tb">Pak<br>op</button>
+    <button type="button" data-act="whistle" class="tb" id="whistle-btn">Fluit</button>
     <button type="button" data-act="cam" class="tb">
       <svg viewBox="0 0 24 24"><path d="M4 8h3l2-2h6l2 2h3v11H4z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
     </button>
@@ -168,6 +170,6 @@
   </div>
 </div>
 
-<script type="module" src="./src/main.js?v=20261220130335"></script>
+<script type="module" src="./src/main.js?v=20261220140352"></script>
 </body>
 </html>

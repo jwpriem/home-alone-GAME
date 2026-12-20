@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as tex from './textures.js?v=20261220122707';
+import * as tex from './textures.js?v=20261220123901';
 
 export const WALL_H = 3.2;
 // The whole house is built at this scale: rooms, doors and furniture are 15%
@@ -12,6 +12,31 @@ export const WALL_H = 3.2;
 // their size, so there is more room to run around.
 export const S = 1.15;
 const T = 0.2; // wall thickness
+
+// ---------- Two floors and the staircase ----------
+// The stairs climb north from z = 12.6 to z = 7.0 (floor plan units) up to the
+// first floor at 3.24 m. Everything exported here is in world units (scaled).
+const UP = 0.27 * 12; // first floor height in floor plan units
+export const FLOOR_Y = UP * S;
+const ST = { x0: 10.6 * S, x1: 11.8 * S, zTop: 7.03 * S, zBot: 12.64 * S };
+export const STAIRS = { ...ST, x: 11.2 * S };
+export const onStairs = (x, z) => x > ST.x0 && x < ST.x1 && z > ST.zTop && z < ST.zBot;
+export const rampY = z => Math.min(1, Math.max(0, (ST.zBot - z) / (ST.zBot - ST.zTop))) * FLOOR_Y;
+// Height and floor at (x, z) for someone who was on floor f.
+export function levelAt(x, z, f) {
+  if (onStairs(x, z)) { const y = rampY(z); return { y, floor: y >= FLOOR_Y / 2 ? 1 : 0 }; }
+  return { y: f * FLOOR_Y, floor: f };
+}
+// Can a body of radius r stand at (x, z), coming from height y on floor f?
+// Returns the new { y, floor }, or null when a wall, furniture or a drop is in the way.
+export function stepTo(colliders, x, z, y, f, r) {
+  const l = levelAt(x, z, f);
+  if (Math.abs(l.y - y) > 0.45) return null;
+  for (const c of colliders) {
+    if (c.floor === l.floor && x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) return null;
+  }
+  return l;
+}
 const SILL = 0.95, LINTEL = 2.35, WIN_W = 1.3;
 
 export const ROOMS = [
@@ -25,6 +50,23 @@ export const ROOMS = [
 // Walls: from a to b, axis aligned. gaps are [from, to, kind] along the wall:
 // no kind = open doorway, 'door'/'front' = closed door, 'window' = window opening.
 const win = c => [c - WIN_W / 2, c + WIN_W / 2, 'window'];
+export const UP_ROOMS = [
+  { id: 'landing', name: 'Overloop', x0: 7, x1: 12, z0: 0, z1: 14, floor: 'planks' },
+  { id: 'kevinroom', name: 'Kevins kamer', x0: 0, x1: 7, z0: 0, z1: 6, floor: 'planks' },
+  { id: 'parents', name: 'Slaapkamer ouders', x0: 0, x1: 7, z0: 6, z1: 14, floor: 'planks' },
+  { id: 'buzz', name: 'Kamer van Buzz', x0: 12, x1: 20, z0: 0, z1: 5.5, floor: 'planks' },
+  { id: 'bath', name: 'Badkamer', x0: 12, x1: 20, z0: 5.5, z1: 14, floor: 'tiles' },
+];
+const UP_WALLS = [
+  { a: [-T / 2, 0], b: [20 + T / 2, 0], ext: '+z', gaps: [win(3.5), win(9.5), win(16)] },
+  { a: [-T / 2, 14], b: [20 + T / 2, 14], ext: '-z', gaps: [win(3.5), win(9), win(16)] },
+  { a: [0, 0], b: [0, 14], ext: '+x', gaps: [win(3), win(10)] },
+  { a: [20, 0], b: [20, 14], ext: '-x', gaps: [win(2.7), win(10)] },
+  { a: [7, 0], b: [7, 14], gaps: [[3.2, 4.4], [8.6, 9.8]] },
+  { a: [0, 6], b: [7, 6] },
+  { a: [12, 0], b: [12, 14], gaps: [[2, 3.2], [5.7, 6.95]] },
+  { a: [12, 5.5], b: [20, 5.5] },
+];
 const WALLS = [
   { a: [-T / 2, 0], b: [20 + T / 2, 0], ext: '+z', gaps: [win(3.5), win(10), win(13), [16, 17.2, 'door']] },
   { a: [-T / 2, 14], b: [20 + T / 2, 14], ext: '-z', gaps: [[8.6, 10.0, 'front']] },
@@ -76,20 +118,23 @@ export function buildHouse(scene, quality = 'high') {
     glass: new THREE.MeshStandardMaterial({ color: 0x9fb8d8, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0.2 }),
   };
 
-  const addCollider = (cx, cz, w, d, extra = {}) => colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, ...extra });
+  let floor = 0; // which floor the colliders and walls being built belong to
+  let base = root; // default parent for new meshes
+  let shadows = true; // the first floor neither casts nor receives shadows (cheaper, and it would darken downstairs)
+  const addCollider = (cx, cz, w, d, extra = {}) => colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, floor, ...extra });
 
   // Mesh helpers: base sits on y.
-  function mesh(geo, mat, x, y, z, parent = root, shadow = true) {
+  function mesh(geo, mat, x, y, z, parent = base, shadow = true) {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
-    m.castShadow = m.receiveShadow = shadow;
+    m.castShadow = m.receiveShadow = shadow && shadows;
     parent.add(m);
     return m;
   }
   const box = (w, h, d, mat, x, y, z, parent) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y + h / 2, z, parent);
   const rbox = (w, h, d, r, mat, x, y, z, parent) => mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2, h / 2, d / 2)), mat, x, y + h / 2, z, parent);
   const cyl = (rt, rb, h, mat, x, y, z, parent, seg = 14) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat, x, y + h / 2, z, parent);
-  const group = (x, z, rot = 0) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; root.add(g); return g; };
+  const group = (x, z, rot = 0) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; base.add(g); return g; };
   // tapered square leg
   const leg = (h, mat, x, z, parent, top = 0.045, bottom = 0.028) => {
     const m = cyl(top, bottom, h, mat, x, 0, z, parent, 4);
@@ -204,7 +249,8 @@ export function buildHouse(scene, quality = 'high') {
 
   let frontDoor = null;
   const doors = {};
-  for (const w of WALLS) {
+  function buildWalls(list) {
+  for (const w of list) {
     const alongX = w.a[1] === w.b[1];
     const start = alongX ? w.a[0] : w.a[1];
     const end = alongX ? w.b[0] : w.b[1];
@@ -230,7 +276,7 @@ export function buildHouse(scene, quality = 'high') {
       const x = alongX ? mid : fixed, z = alongX ? fixed : mid;
       const g = new THREE.Group(); // the cutaway scales this group in y as a whole
       g.userData.dynamic = true;
-      root.add(g);
+      base.add(g);
       if (p.kind === 'wall') {
         wallBlock(alongX, fixed, p.s, p.e, 0, WALL_H, wallMats, g);
       } else if (p.kind === 'window') {
@@ -250,12 +296,14 @@ export function buildHouse(scene, quality = 'high') {
         wallBlock(alongX, fixed, p.s, p.e, 2.3, WALL_H, wallMats, g); // lintel above the door
       }
       addCollider(x, z, alongX ? len : T, alongX ? T : len, p.kind === 'wall' || p.kind === 'window' ? { wall: true } : { door: p.kind });
-      const entry = { mesh: g, alongX, fixed, min: p.s, max: p.e, fullH: WALL_H, h: WALL_H, door: p.kind === 'door' || p.kind === 'front' };
+      const entry = { mesh: g, alongX, fixed, min: p.s, max: p.e, fullH: WALL_H, h: WALL_H, door: p.kind === 'door' || p.kind === 'front', floor };
       if (p.kind === 'front') frontDoor = entry;
       if (entry.door) doors[p.kind === 'front' ? 'front' : 'back'] = entry;
       walls.push(entry);
     }
   }
+  }
+  buildWalls(WALLS);
   const wallAt = (alongX, fixed, along) => walls.find(w => w.alongX === alongX && w.fixed === fixed && along >= w.min && along <= w.max)?.mesh || root;
 
   // Wreath on the front door (outside).
@@ -465,7 +513,8 @@ export function buildHouse(scene, quality = 'high') {
   ban.rotation.x = Math.atan2(0.27, 0.47);
   box(0.14, 1.25, 0.14, M.darkWood, -0.58, 0, 0.18, stairs);
   mesh(new THREE.SphereGeometry(0.09, 12, 10), M.darkWood, -0.58, 1.32, 0.18, stairs);
-  addCollider(11.2, 12.4 - (steps - 1) * 0.47 / 2, 1.35, steps * 0.47 + 0.1);
+  // the stairs themselves are walkable (see stepTo); only the banister blocks
+  addCollider(10.55, 9.7, 0.12, 5.2);
 
   // console table with the phone and a lamp
   const con = group(7.42, 13.0);
@@ -565,11 +614,132 @@ export function buildHouse(scene, quality = 'high') {
   pointLight(0xffe0b0, 9, 11.5, 2.1, 2.8, { distance: 10 });
   pointLight(0xffe0b0, 4, 16.5, 2.4, 2.5, { distance: 8, outside: true });
 
-  const drawCalls = mergeStatic(root);
+
+  // ---------- First floor ----------
+  // Built in its own group, so it can be hidden while Kevin is downstairs.
+  const up = new THREE.Group();
+  up.position.y = UP;
+  up.userData.dynamic = true; // merged on its own below
+  root.add(up);
+  floor = 1; base = up; shadows = false;
+  const upY = y => y + UP; // lights live in root, so give them the full height
+
+  // floors, leaving a hole above the staircase
+  const HOLE = { x0: 10.6, x1: 12, z0: 7.03, z1: 13 };
+  const floorPiece = (x0, x1, z0, z1, kind) => {
+    const w = x1 - x0, d = z1 - z0;
+    const f = mesh(new THREE.PlaneGeometry(w, d), kind === 'tiles' ? tex.tiles(w, d) : tex.woodFloor(w, d), (x0 + x1) / 2, 0.005, (z0 + z1) / 2, up, false);
+    f.rotation.x = -Math.PI / 2;
+  };
+  for (const r of UP_ROOMS) {
+    if (r.id !== 'landing') { floorPiece(r.x0, r.x1, r.z0, r.z1, r.floor); continue; }
+    floorPiece(r.x0, HOLE.x0, r.z0, r.z1);
+    floorPiece(HOLE.x0, r.x1, r.z0, HOLE.z0);
+    floorPiece(HOLE.x0, r.x1, HOLE.z1, r.z1);
+  }
+  // the edge of the floor around the stairwell
+  box(0.12, 0.3, HOLE.z1 - HOLE.z0, M.mahogany, HOLE.x0 - 0.06, -0.3, (HOLE.z0 + HOLE.z1) / 2);
+  box(HOLE.x1 - HOLE.x0, 0.3, 0.12, M.mahogany, (HOLE.x0 + HOLE.x1) / 2, -0.3, HOLE.z1 + 0.06);
+  buildWalls(UP_WALLS);
+
+  // railing around the stairwell
+  const rail = (x0, z0, x1, z1) => {
+    const len = Math.hypot(x1 - x0, z1 - z0), alongX = z0 === z1;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    box(alongX ? len : 0.08, 0.07, alongX ? 0.08 : len, M.darkWood, cx, 0.95, cz);
+    for (let t = 0; t <= len; t += 0.24) cyl(0.018, 0.018, 0.95, M.cream, alongX ? x0 + t : cx, 0, alongX ? cz : z0 + t, up, 6);
+    addCollider(cx, cz, alongX ? len : 0.14, alongX ? 0.14 : len);
+  };
+  rail(10.55, 7.4, 10.55, 13.0);
+  rail(10.55, 13.05, 12, 13.05);
+  box(0.14, 1.1, 0.14, M.darkWood, 10.55, 0, 7.35);
+  mesh(new THREE.SphereGeometry(0.08, 12, 10), M.darkWood, 10.55, 1.17, 7.35);
+  // a runner on the landing
+  const runner = mesh(new THREE.PlaneGeometry(1.6, 11), tex.rug(), 8.9, 0.012, 7, up, false);
+  runner.rotation.x = -Math.PI / 2;
+  pointLight(0xffd9a0, 6, 9, upY(2.6), 6, { distance: 10 });
+
+  // Kevin's room: bed with a red blanket, toy chest, desk with a lamp, posters
+  const bed = (x, z, rot, w, l, blanket) => {
+    const g = group(x, z, rot);
+    rbox(w, 0.35, l, 0.05, M.mahogany, 0, 0.12, 0, g);
+    rbox(w - 0.08, 0.2, l - 0.1, 0.08, M.white, 0, 0.45, 0.02, g);
+    rbox(w - 0.04, 0.08, l * 0.65, 0.04, blanket, 0, 0.62, l * 0.16, g);
+    rbox(w * 0.38, 0.12, 0.32, 0.06, M.white, -w * 0.22, 0.66, -l / 2 + 0.25, g);
+    if (w > 1.3) rbox(w * 0.38, 0.12, 0.32, 0.06, M.white, w * 0.22, 0.66, -l / 2 + 0.25, g);
+    rbox(w + 0.1, 1.1, 0.1, 0.04, M.mahogany, 0, 0, -l / 2 - 0.03, g); // headboard
+    [[-1, 1], [1, 1]].forEach(([sx]) => leg(0.12, M.darkWood, sx * (w / 2 - 0.08), l / 2 - 0.08, g, 0.04, 0.03));
+    return g;
+  };
+  bed(1.2, 1.4, 0, 1.0, 2.0, M.red);
+  addCollider(1.2, 1.4, 1.1, 2.1);
+  rbox(0.9, 0.5, 0.5, 0.05, M.navy, 3.2, 0, 0.45); // toy chest
+  addCollider(3.2, 0.45, 0.95, 0.55);
+  [[3.0, 0xc0262d], [3.25, 0x2f8fd8], [3.45, 0xf2a93b]].forEach(([x, c]) => rbox(0.14, 0.14, 0.14, 0.03, std(c, { roughness: 0.5 }), x, 0.5, 0.45));
+  const kdesk = group(6.3, 2.0, -Math.PI / 2);
+  rbox(1.2, 0.05, 0.6, 0.02, M.mahogany, 0, 0.72, 0, kdesk);
+  [[-0.55, -0.25], [0.55, -0.25], [-0.55, 0.25], [0.55, 0.25]].forEach(([x, z]) => leg(0.72, M.darkWood, x, z, kdesk, 0.03, 0.02));
+  cyl(0.08, 0.1, 0.3, M.brass, 0.4, 0.77, 0, kdesk);
+  mesh(new THREE.CylinderGeometry(0.1, 0.16, 0.18, 14, 1, true), M.lampShade, 0.4, 1.12, 0, kdesk, false);
+  addCollider(6.3, 2.0, 0.65, 1.25);
+  const krug = mesh(new THREE.PlaneGeometry(2.4, 1.8), tex.rug(), 3.4, 0.012, 3.4, up, false);
+  krug.rotation.x = -Math.PI / 2;
+  painting(1, 0.6, 0.8, 4.8, 1.7, T / 2 + 0.03, 0, up);
+  pointLight(0xffd29a, 4, 6.2, upY(1.2), 2.4, { distance: 7, outside: true });
+
+  // Parents' bedroom: big bed, nightstands, wardrobe and a dresser
+  bed(1.25, 10, Math.PI / 2, 2.0, 2.2, M.navy);
+  addCollider(1.25, 10, 2.3, 2.1);
+  [8.6, 11.4].forEach(z => {
+    rbox(0.45, 0.55, 0.45, 0.04, M.mahogany, 0.35, 0, z);
+    cyl(0.06, 0.08, 0.25, M.brass, 0.35, 0.55, z);
+    mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.18, 14, 1, true), M.lampShade, 0.35, 0.88, z, up, false);
+    addCollider(0.35, z, 0.5, 0.5);
+  });
+  rbox(1.6, 2.1, 0.6, 0.04, M.mahogany, 4.0, 0, 13.6); // wardrobe
+  [-0.38, 0.38].forEach(dx => mesh(new THREE.SphereGeometry(0.03, 8, 6), M.brass, 4.0 + dx * 0.2, 1.1, 13.28));
+  addCollider(4.0, 13.6, 1.65, 0.65);
+  rbox(1.4, 0.85, 0.5, 0.04, M.mahogany, 4.2, 0, 6.4); // dresser
+  for (const y of [0.25, 0.55]) for (const dx of [-0.35, 0.35]) mesh(new THREE.SphereGeometry(0.025, 8, 6), M.brass, 4.2 + dx, y, 6.67);
+  addCollider(4.2, 6.4, 1.45, 0.55);
+  const prug = mesh(new THREE.PlaneGeometry(2.6, 3.4), tex.rug(), 3.6, 0.012, 10, up, false);
+  prug.rotation.x = -Math.PI / 2;
+  painting(0, 1.0, 0.7, T / 2 + 0.03, 1.9, 10, Math.PI / 2, up);
+  pointLight(0xffc98a, 4, 0.5, upY(1.0), 10, { distance: 8 });
+
+  // Buzz's room: bunk bed, shelf, and the tarantula tank
+  bed(19.0, 1.4, 0, 1.0, 2.0, M.green);
+  const top = bed(19.0, 1.4, 0, 1.0, 2.0, M.green);
+  top.position.y = 1.2;
+  [[-0.5, -1], [0.5, -1], [-0.5, 1], [0.5, 1]].forEach(([x, z]) => cyl(0.04, 0.04, 2.0, M.darkWood, 19.0 + x, 0, 1.4 + z * 0.95));
+  addCollider(19.0, 1.4, 1.15, 2.1);
+  rbox(1.2, 0.7, 0.5, 0.03, M.darkWood, 15, 0, 0.4);
+  rbox(0.7, 0.4, 0.35, 0.02, M.glass, 15, 0.7, 0.4);
+  mesh(new THREE.SphereGeometry(0.05, 8, 6), M.black, 15.05, 0.76, 0.4); // the tarantula!
+  addCollider(15, 0.4, 1.25, 0.55);
+  const brug = mesh(new THREE.PlaneGeometry(2.2, 1.6), tex.rug(), 16.4, 0.012, 3.0, up, false);
+  brug.rotation.x = -Math.PI / 2;
+  pointLight(0xffd9a0, 5, 16, upY(2.4), 2.6, { distance: 8, outside: true });
+
+  // Bathroom: tub, sink with a mirror, toilet
+  rbox(0.85, 0.6, 1.8, 0.2, M.white, 19.4, 0, 9.5);
+  addCollider(19.4, 9.5, 0.9, 1.85);
+  rbox(0.6, 0.85, 0.45, 0.05, M.cabinet, 15.5, 0, 13.7);
+  rbox(0.5, 0.1, 0.38, 0.08, M.white, 15.5, 0.85, 13.68);
+  box(0.6, 0.8, 0.03, M.glass, 15.5, 1.3, 13.88);
+  addCollider(15.5, 13.7, 0.65, 0.5);
+  rbox(0.4, 0.42, 0.55, 0.12, M.white, 18.0, 0, 13.6);
+  rbox(0.42, 0.5, 0.18, 0.05, M.white, 18.0, 0.35, 13.85);
+  addCollider(18.0, 13.6, 0.45, 0.6);
+  pointLight(0xfff0d8, 5, 16, upY(2.6), 9.5, { distance: 9, outside: true });
+
+  floor = 0; base = root; shadows = true;
+
+  const drawCalls = mergeStatic(root) + mergeStatic(up);
   // Hand out everything game logic uses in world (scaled) coordinates.
   for (const c of colliders) { c.minX *= S; c.maxX *= S; c.minZ *= S; c.maxZ *= S; }
   for (const w of walls) { w.fixed *= S; w.min *= S; w.max *= S; }
-  return { colliders, walls, lights, twinkles, doors, flames, drawCalls };
+  return { colliders, walls, lights, twinkles, doors, flames, drawCalls, upper: up };
 }
 
 // Performance: merge every static mesh that shares a material into one mesh,
@@ -609,7 +779,7 @@ function mergeStatic(root) {
   return count;
 }
 
-export function roomAt(x, z) {
+export function roomAt(x, z, f = 0) {
   x /= S; z /= S;
-  return ROOMS.find(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1) || null;
+  return (f ? UP_ROOMS : ROOMS).find(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1) || null;
 }

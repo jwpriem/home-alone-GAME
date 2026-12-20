@@ -3,13 +3,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildHouse, roomAt, WALL_H, S } from './house.js?v=20261220122707';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220122707';
-import { createNav } from './nav.js?v=20261220122707';
-import { createBurglars } from './burglars.js?v=20261220122707';
-import { createKevin } from './kevin.js?v=20261220122707';
-import { setupTouch } from './touch.js?v=20261220122707';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220122707';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220123901';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220123901';
+import { createNav } from './nav.js?v=20261220123901';
+import { createBurglars } from './burglars.js?v=20261220123901';
+import { createKevin } from './kevin.js?v=20261220123901';
+import { setupTouch } from './touch.js?v=20261220123901';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220123901';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -268,10 +268,10 @@ function refreshTraps() {
 }
 
 function placeTrap() {
-  const r = traps.place(selected, kevin.state.x, kevin.state.z, kevin.state.facing);
+  const r = traps.place(selected, kevin.state.x, kevin.state.z, kevin.state.facing, kevin.state.floor);
   if (!r.ok) { sfx.nope(); return toast(r.why); }
   sfx.place();
-  pop(r.x, 0.5, r.z, 'Klaar!', 'small');
+  pop(r.x, kevin.state.y + 0.5, r.z, 'Klaar!', 'small');
   toast(`${TRAPS.find(t => t.id === selected).name} geplaatst!`, true);
   // jump to the next trap that is still in stock
   if (traps.stock[selected] === 0) {
@@ -282,7 +282,7 @@ function placeTrap() {
 }
 
 function pickUpTrap() {
-  const p = traps.pickUp(kevin.state.x, kevin.state.z);
+  const p = traps.pickUp(kevin.state.x, kevin.state.z, kevin.state.floor);
   if (!p) { sfx.nope(); return toast('Er ligt geen val dichtbij om op te pakken.'); }
   sfx.pickup();
   selected = p.type;
@@ -291,7 +291,7 @@ function pickUpTrap() {
 }
 
 function updateRoom() {
-  const r = roomAt(kevin.state.x, kevin.state.z);
+  const r = roomAt(kevin.state.x, kevin.state.z, kevin.state.floor);
   if (!r || r.id === currentRoom) return;
   currentRoom = r.id;
   $('room-name').textContent = r.name;
@@ -423,7 +423,7 @@ function updateNight(dt, t, input) {
       traps.consume(p);
       hits.push({ who: b.name, type: p.type });
       sfx.trap(p.type);
-      pop(b.x, 2.2, b.z, POW[p.type]);
+      pop(b.x, b.y + 2.2, b.z, POW[p.type]);
       shake = 0.35;
       toast(`${b.name} trapt in de val!`, true);
     },
@@ -431,11 +431,16 @@ function updateNight(dt, t, input) {
     onCatch() { if (phase === 'night') end(false); },
     shadowsDirty,
   });
+  // someone upstairs is not drawn floating above the hall while Kevin is downstairs
+  for (const b of burglars.list) {
+    b.g.visible = house.upper.visible || b.y < FLOOR_Y * 0.4;
+    if (!b.g.visible) b.cone.visible = false;
+  }
   // Danger: how close is a burglar who is after Kevin?
   let danger = 0;
   for (const b of burglars.list) {
     if (b.state !== 'chase') continue;
-    const d = Math.hypot(b.x - kevin.state.x, b.z - kevin.state.z);
+    const d = Math.hypot(b.x - kevin.state.x, b.z - kevin.state.z) + Math.abs(b.y - kevin.state.y);
     danger = Math.max(danger, 1 - d / 8);
   }
   $('danger').style.opacity = danger.toFixed(2);
@@ -451,7 +456,7 @@ function spawnGift() {
   let p;
   for (let i = 0; i < 30; i++) {
     p = nav.randomPoint();
-    if (roomAt(p.x, p.z) && Math.hypot(p.x - kevin.state.x, p.z - kevin.state.z) > 4 && !gifts.some(g => Math.hypot(g.x - p.x, g.z - p.z) < 3)) break;
+    if (roomAt(p.x, p.z, p.floor) && Math.hypot(p.x - kevin.state.x, p.z - kevin.state.z) > 4 && !gifts.some(g => Math.hypot(g.x - p.x, g.z - p.z) < 3)) break;
   }
   const g = new THREE.Group();
   const colors = [[0xb3262c, 0xf2a93b], [0x1f6a45, 0xf6efe2], [0x2f6fb3, 0xffd34d]][gifts.length % 3];
@@ -463,16 +468,17 @@ function spawnGift() {
   const glow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.35, depthWrite: false }));
   glow.rotation.x = -Math.PI / 2; glow.position.y = 0.03;
   g.add(box, rib1, rib2, glow);
-  g.position.set(p.x, 0, p.z);
+  g.position.set(p.x, p.floor * FLOOR_Y, p.z);
   scene.add(g);
-  gifts.push({ x: p.x, z: p.z, mesh: g, box: [box, rib1, rib2] });
+  gifts.push({ x: p.x, z: p.z, floor: p.floor, mesh: g, box: [box, rib1, rib2] });
 }
 function updateGifts(dt, t) {
   if (phase !== 'night') return;
   if ((giftTimer += dt) > 12) { giftTimer = 0; spawnGift(); }
   for (const g of [...gifts]) {
     g.box.forEach(m => { m.rotation.y += dt * 1.5; m.position.y = 0.3 + Math.sin(t * 3 + g.x) * 0.06; });
-    if (Math.hypot(g.x - kevin.state.x, g.z - kevin.state.z) < 0.7) {
+    g.mesh.visible = house.upper.visible || g.floor === 0;
+    if (g.floor === kevin.state.floor && Math.hypot(g.x - kevin.state.x, g.z - kevin.state.z) < 0.7) {
       scene.remove(g.mesh);
       gifts.splice(gifts.indexOf(g), 1);
       const type = GIFT_TRAPS[Math.floor(Math.random() * GIFT_TRAPS.length)];
@@ -584,14 +590,14 @@ function updateLabels(ok) {
   labelBox.classList.toggle('night', phase === 'night');
   burglars.list.forEach((b, i) => {
     const el = tagEls[i];
-    el.hidden = !b.body.visible;
+    el.hidden = !b.body.visible || !b.g.visible;
     if (el.hidden) return;
     const bub = el.firstChild;
     if (bub.textContent !== b.bubble) bub.textContent = b.bubble;
     bub.hidden = !b.bubble;
     el.classList.toggle('chase', b.state === 'chase');
     el.classList.toggle('stunned', b.state === 'stunned');
-    toScreen(b.x, 2.3 * b.scale, b.z, el);
+    toScreen(b.x, b.y + 2.3 * b.scale, b.z, el);
   });
   const def = TRAPS.find(t => t.id === selected);
   spotEls.forEach((el, i) => {
@@ -600,20 +606,23 @@ function updateLabels(ok) {
     el.classList.toggle('hot', !!def.spots?.includes(s.id) && !taken && traps.stock[selected] > 0);
     el.classList.toggle('taken', taken);
     el.querySelector('span').textContent = taken ? 'bezet' : s.fits;
-    toScreen(s.x, 2.7, s.z, el);
+    el.hidden = s.floor !== (house.upper.visible ? 1 : 0); // only the labels of the floor you are looking at
+    toScreen(s.x, s.y + 2.7, s.z, el);
   });
   const pe = $('press-e');
   pe.hidden = !ok;
-  if (ok) toScreen(kevin.state.x, 1.7, kevin.state.z, pe);
+  if (ok) toScreen(kevin.state.x, kevin.state.y + 1.7, kevin.state.z, pe);
 }
 
 // ---------- Cutaway walls ----------
 // Walls between the camera and Kevin sink down so you can always see him.
 const LOW = 0.35;
 function updateWalls(dt) {
-  const { x, z } = kevin.state;
+  const { x, z, floor } = kevin.state;
+  // The first floor is only drawn when Kevin is up there (or high on the stairs).
+  house.upper.visible = phase !== 'title' && kevin.state.y > FLOOR_Y * 0.4;
   for (const w of house.walls) {
-    const inFront = w.alongX ? w.fixed > z + 0.3 : w.fixed > x + 0.3;
+    const inFront = w.floor === floor && (w.alongX ? w.fixed > z + 0.3 : w.fixed > x + 0.3);
     // on the title screen the whole house is a dollhouse with low walls
     const target = phase === 'title' ? Math.min(w.fullH, 1.1) : camMode !== 'top' ? w.fullH : inFront ? LOW : w.fullH;
     const before = w.h;
@@ -634,12 +643,14 @@ function drawMinimap(t) {
   mm.clearRect(0, 0, 440, 308);
   mm.fillStyle = 'rgba(160, 110, 70, 0.35)';
   mm.fillRect(0, 0, 440, 308);
-  const room = roomAt(kevin.state.x, kevin.state.z);
+  const kf = kevin.state.floor;
+  const room = roomAt(kevin.state.x, kevin.state.z, kf);
   if (room) {
     mm.fillStyle = 'rgba(242, 169, 59, 0.25)';
     mm.fillRect(room.x0 * 22, room.z0 * 22, (room.x1 - room.x0) * 22, (room.z1 - room.z0) * 22);
   }
   for (const w of house.walls) {
+    if (w.floor !== kf) continue;
     mm.strokeStyle = w.door ? (w.mesh.visible ? '#8c4a2a' : '#ff5050') : '#f6efe2';
     mm.lineWidth = w.door ? 6 : 4;
     mm.beginPath();
@@ -647,17 +658,23 @@ function drawMinimap(t) {
     else { mm.moveTo(w.fixed * MS, w.min * MS); mm.lineTo(w.fixed * MS, w.max * MS); }
     mm.stroke();
   }
+  // the staircase
+  mm.fillStyle = 'rgba(246, 239, 226, 0.25)';
+  mm.fillRect(10.6 * 22, 7.03 * 22, 1.2 * 22, 5.6 * 22);
   for (const p of traps.placed) {
+    if (p.floor !== kf) continue;
     mm.fillStyle = TRAP_COLORS[p.type];
     mm.beginPath(); mm.arc(p.x * MS, p.z * MS, 7, 0, 7); mm.fill();
   }
   for (const g of gifts) {
+    if (g.floor !== kf) continue;
     mm.fillStyle = '#ffd34d';
     mm.fillRect(g.x * MS - 6, g.z * MS - 6, 12, 12);
   }
   if (phase === 'night') {
     for (const b of burglars.list) {
       if (!b.body.visible) continue;
+      mm.globalAlpha = b.floor === kf ? 1 : 0.35; // a burglar on the other floor
       const x = Math.min(436, Math.max(4, b.x * MS)), z = Math.min(304, Math.max(4, b.z * MS));
       // view cone, same shape as on the floor
       if (b.cone.visible) {
@@ -671,6 +688,7 @@ function drawMinimap(t) {
       mm.beginPath(); mm.arc(x, z, 10, 0, 7); mm.fill();
       mm.fillStyle = '#111'; mm.font = '900 13px Nunito, sans-serif'; mm.textAlign = 'center'; mm.textBaseline = 'middle';
       mm.fillText(b.name[0], x, z + 1);
+      mm.globalAlpha = 1;
     }
   }
   // Kevin as an arrow
@@ -726,7 +744,7 @@ function frame() {
   updateTimer(dt);
   updatePolice(dt, t);
   updateGifts(dt, t);
-  const hint = traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep' || phase === 'night');
+  const hint = traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep' || phase === 'night', kevin.state.y, kevin.state.floor, house.upper.visible);
   if (hint.text !== lastHint) { lastHint = hint.text; $('trap-howto').textContent = hint.text; $('trap-howto').classList.toggle('ok', hint.ok); }
   updateWalls(rawDt);
 
@@ -736,7 +754,7 @@ function frame() {
     cam = camera;
     const want = title ? 19 * S : 13;
     if (Math.abs(viewSize - want) > 0.01 && !zoomed) { viewSize += (want - viewSize) * Math.min(1, rawDt * 2); fitCameras(); }
-    const focus = title ? new THREE.Vector3(10 * S, 0, 7 * S) : new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z);
+    const focus = title ? new THREE.Vector3(10 * S, 0, 7 * S) : new THREE.Vector3(kevin.state.x, kevin.state.y + 0.6, kevin.state.z);
     camTarget.lerp(focus, Math.min(1, rawDt * (title ? 1 : 5)));
     const ang = Math.PI / 4 + (title ? Math.sin(t * 0.12) * 0.35 : 0);
     camAngle += (ang - camAngle) * Math.min(1, rawDt * 2);
@@ -746,16 +764,16 @@ function frame() {
     cam = pcam;
     const k = kevin.state;
     if (camMode === 'first') {
-      pcam.position.set(k.x + Math.sin(k.facing) * 0.12, 1.2, k.z + Math.cos(k.facing) * 0.12);
-      pcam.lookAt(pcam.position.x + Math.sin(yaw) * Math.cos(pitch), 1.2 - Math.sin(pitch), pcam.position.z + Math.cos(yaw) * Math.cos(pitch));
+      pcam.position.set(k.x + Math.sin(k.facing) * 0.12, k.y + 1.2, k.z + Math.cos(k.facing) * 0.12);
+      pcam.lookAt(pcam.position.x + Math.sin(yaw) * Math.cos(pitch), k.y + 1.2 - Math.sin(pitch), pcam.position.z + Math.cos(yaw) * Math.cos(pitch));
     } else {
       // behind and above Kevin; pulled in when a wall is in the way
       const want = 4.3;
       const back = yaw + Math.PI;
-      const room = nav.sightDist(k.x, k.z, back, want + 0.4) - 0.35;
+      const room = nav.sightDist(k.x, k.z, back, want + 0.4, k.floor) - 0.35;
       const dist = Math.max(0.6, Math.min(want, room) * Math.cos(pitch));
-      pcam.position.set(k.x + Math.sin(back) * dist, 1.25 + Math.sin(pitch) * want, k.z + Math.cos(back) * dist);
-      pcam.lookAt(k.x, 1.0, k.z);
+      pcam.position.set(k.x + Math.sin(back) * dist, k.y + 1.25 + Math.sin(pitch) * want, k.z + Math.cos(back) * dist);
+      pcam.lookAt(k.x, k.y + 1.0, k.z);
     }
   }
   if (shake > 0) {

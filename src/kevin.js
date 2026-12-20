@@ -1,7 +1,7 @@
 // Kevin: a small boy in a red sweater, built from simple shapes.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { S } from './house.js?v=20261220122707';
+import { S, stepTo } from './house.js?v=20261220123901';
 
 // Small canvas texture with a knitted rib pattern and a bump map, so the
 // sweater and jeans read as fabric instead of plastic.
@@ -110,13 +110,14 @@ export function createKevin(scene) {
   scene.add(g);
 
   let phase = 0;
-  const state = { x: 9.3 * S, z: 14 * S - 1.4, facing: Math.PI };
+  const state = { x: 9.3 * S, z: 14 * S - 1.4, facing: Math.PI, y: 0, floor: 0 };
 
-  function collide(x, z, colliders) {
-    for (const c of colliders) {
-      if (x + RADIUS > c.minX && x - RADIUS < c.maxX && z + RADIUS > c.minZ && z - RADIUS < c.maxZ) return true;
-    }
-    return false;
+  // Move to (x, z) if Kevin can stand there: also walks up and down the stairs.
+  function tryMove(x, z, colliders) {
+    const l = stepTo(colliders, x, z, state.y, state.floor, RADIUS);
+    if (!l) return false;
+    state.x = x; state.z = z; state.y = l.y; state.floor = l.floor;
+    return true;
   }
 
   function update(dt, input, colliders) {
@@ -128,8 +129,8 @@ export function createKevin(scene) {
       if (moving) {
         const speed = input.run ? RUN : WALK;
         const nx = state.x + dx * speed * dt, nz = state.z + dz * speed * dt;
-        if (!collide(nx, state.z, colliders)) state.x = nx;
-        if (!collide(state.x, nz, colliders)) state.z = nz;
+        tryMove(nx, state.z, colliders);
+        tryMove(state.x, nz, colliders);
         phase += dt * (input.run ? 15 : 10);
       } else phase *= 0.85;
       const target = input.face ?? (moving ? Math.atan2(dx, dz) : state.facing);
@@ -145,8 +146,8 @@ export function createKevin(scene) {
       const nx = state.x + Math.sin(state.facing) * input.move * speed * dt;
       const nz = state.z + Math.cos(state.facing) * input.move * speed * dt;
       // resolve per axis so Kevin slides along walls
-      if (!collide(nx, state.z, colliders)) state.x = nx;
-      if (!collide(state.x, nz, colliders)) state.z = nz;
+      tryMove(nx, state.z, colliders);
+      tryMove(state.x, nz, colliders);
       phase += dt * (input.run ? 15 : 10) * input.move;
     } else {
       phase *= 0.85;
@@ -157,7 +158,7 @@ export function createKevin(scene) {
     legR.rotation.x = -swing;
     armL.rotation.x = -swing * 0.8;
     armR.rotation.x = swing * 0.8;
-    g.position.set(state.x, moving ? Math.abs(Math.sin(phase)) * 0.04 : 0, state.z);
+    g.position.set(state.x, state.y + (moving ? Math.abs(Math.sin(phase)) * 0.04 : 0), state.z);
     g.rotation.y = state.facing;
     head.rotation.y = moving ? 0 : Math.sin(performance.now() / 900) * 0.25;
   }

@@ -2,7 +2,7 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { S } from './house.js?v=20261220122707';
+import { S, levelAt, onStairs } from './house.js?v=20261220123901';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side
@@ -94,7 +94,7 @@ export function createBurglars(scene, nav, doors) {
     const model = buildModel(d);
     scene.add(model.body);
     model.body.visible = false;
-    return { ...d, ...model, x: d.out.x, z: d.out.z, facing: 0, state: 'waiting', wait: d.delay, path: [], replan: 0, phase: 0, bubble: '', bubbleT: 0, stunT: 0, stunKind: null, lastSeen: null, memory: 0, hits: 0, sus: 0 };
+    return { ...d, ...model, x: d.out.x, z: d.out.z, facing: 0, state: 'waiting', wait: d.delay, path: [], replan: 0, phase: 0, bubble: '', bubbleT: 0, stunT: 0, stunKind: null, lastSeen: null, memory: 0, hits: 0, sus: 0, y: 0, floor: 0 };
   });
 
   const say = (b, text, t = 2) => { b.bubble = text; b.bubbleT = t; };
@@ -107,6 +107,8 @@ export function createBurglars(scene, nav, doors) {
     const step = Math.min(d, speed * dt);
     b.x += dx / d * step;
     b.z += dz / d * step;
+    const l = levelAt(b.x, b.z, b.floor); // up and down the stairs
+    b.y = l.y; b.floor = l.floor;
     let diff = Math.atan2(dx, dz) - b.facing;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     b.facing += diff * Math.min(1, dt * 10);
@@ -129,7 +131,8 @@ export function createBurglars(scene, nav, doors) {
     let a = Math.atan2(dx, dz) - b.facing;
     a = Math.atan2(Math.sin(a), Math.cos(a));
     if (d > 1.4 && Math.abs(a) > VIEW_HALF) return false;
-    return nav.sightClear(b.x, b.z, k.x, k.z);
+    if (Math.abs(k.y - b.y) > 1.2) return false; // not through floors
+    return nav.sightClear(b.x, b.z, k.x, k.z, b.floor);
   }
 
   // The view cone drawn on the floor, cut off by walls.
@@ -151,12 +154,12 @@ export function createBurglars(scene, nav, doors) {
     b.cone.visible = show;
     if (!show) return;
     const pos = b.cone.geometry.attributes.position.array;
-    pos[0] = b.x; pos[1] = 0.04; pos[2] = b.z;
+    pos[0] = b.x; pos[1] = b.y + 0.04; pos[2] = b.z;
     for (let i = 0; i <= RAYS; i++) {
       const a = b.facing - VIEW_HALF + (i / RAYS) * VIEW_HALF * 2;
-      const d = nav.sightDist(b.x, b.z, a, VIEW_RANGE);
+      const d = nav.sightDist(b.x, b.z, a, VIEW_RANGE, b.floor);
       pos[(i + 1) * 3] = b.x + Math.sin(a) * d;
-      pos[(i + 1) * 3 + 1] = 0.04;
+      pos[(i + 1) * 3 + 1] = b.y + 0.04;
       pos[(i + 1) * 3 + 2] = b.z + Math.cos(a) * d;
     }
     b.cone.geometry.attributes.position.needsUpdate = true;
@@ -195,6 +198,12 @@ export function createBurglars(scene, nav, doors) {
         if (moveTowards(b, b.in.x, b.in.z, 2.2, dt)) b.state = 'search';
       } else if (b.state === 'stunned') {
         b.stunT -= dt;
+        // hit by the paint cans on the stairs: tumble all the way down, like in the film
+        if (b.stunKind === 'paint' && onStairs(b.x, b.z)) {
+          b.z += dt * 4;
+          const l = levelAt(b.x, b.z, b.floor);
+          b.y = l.y; b.floor = l.floor;
+        }
         if (b.stunT <= 0) {
           b.state = 'search';
           b.flame.visible = false;
@@ -214,28 +223,29 @@ export function createBurglars(scene, nav, doors) {
           if (b.state !== 'chase') { say(b, pick(b.lines), 1.8); ctx.onSpot?.(b); }
           b.state = 'chase';
           b.sus = 0;
-          b.lastSeen = { x: k.x, z: k.z };
+          b.lastSeen = { x: k.x, z: k.z, floor: k.floor };
           b.memory = 2.5;
         } else if (ctx.noise > 60 && b.state !== 'chase' && Math.hypot(k.x - b.x, k.z - b.z) < 14) {
           if (b.state !== 'listen') { say(b, 'Wat was dat?', 1.6); b.path = []; }
           b.state = 'listen';
-          b.lastSeen = { x: k.x, z: k.z };
+          b.lastSeen = { x: k.x, z: k.z, floor: k.floor };
         }
 
         if (b.state === 'chase') {
           b.memory -= dt;
           walking = true;
-          if (nav.clear(b.x, b.z, b.lastSeen.x, b.lastSeen.z)) {
-            b.path = [b.lastSeen];
+          const ls = b.lastSeen;
+          if (ls.floor === b.floor && nav.clear(b.x, b.z, ls.x, ls.z, b.floor)) {
+            b.path = [ls];
           } else if ((b.replan -= dt) <= 0) {
-            b.path = nav.path(b.x, b.z, b.lastSeen.x, b.lastSeen.z);
+            b.path = nav.path(b.x, b.z, ls.x, ls.z, b.floor, ls.floor);
             b.replan = 0.4;
           }
           const arrived = followPath(b, b.chase, dt);
           if (arrived && b.memory <= 0) { b.state = 'search'; say(b, 'Waar is ie heen?', 1.6); }
         } else if (b.state === 'listen') {
           walking = true;
-          if (!b.path.length) b.path = nav.path(b.x, b.z, b.lastSeen.x, b.lastSeen.z);
+          if (!b.path.length) b.path = nav.path(b.x, b.z, b.lastSeen.x, b.lastSeen.z, b.floor, b.lastSeen.floor);
           if (followPath(b, 2.8, dt)) { b.state = 'search'; b.path = []; }
         } else if (b.state === 'look') {
           b.stunT -= dt;
@@ -245,19 +255,19 @@ export function createBurglars(scene, nav, doors) {
           walking = true;
           if (!b.path.length) {
             const p = nav.randomPoint();
-            b.path = nav.path(b.x, b.z, p.x, p.z);
+            b.path = nav.path(b.x, b.z, p.x, p.z, b.floor, p.floor);
           }
           if (followPath(b, 2.0, dt)) { b.state = 'look'; b.stunT = 1 + Math.random() * 1.5; }
         }
 
-        if (Math.hypot(k.x - b.x, k.z - b.z) < 0.6) ctx.onCatch(b);
+        if (Math.hypot(k.x - b.x, k.z - b.z) < 0.6 && Math.abs(k.y - b.y) < 0.8) ctx.onCatch(b);
       }
 
       // Traps under his feet.
       if (b.state !== 'waiting' && b.state !== 'stunned') {
         for (const p of [...ctx.traps.placed]) {
           const reach = p.type === 'torch' ? 1.1 : p.type === 'paint' ? 0.8 : 0.55;
-          if (Math.hypot(p.x - b.x, p.z - b.z) < reach) {
+          if (Math.hypot(p.x - b.x, p.z - b.z) < reach && Math.abs((p.y || 0) - b.y) < 1.2) {
             stun(b, p.type);
             ctx.onTrap(b, p);
             break;
@@ -297,13 +307,13 @@ export function createBurglars(scene, nav, doors) {
         b.legR.rotation.x = -Math.sin(t * 18) * 0.8;
       }
     }
-    b.body.position.set(b.x, lift + (walking ? Math.abs(Math.sin(b.phase)) * 0.05 : 0), b.z);
+    b.body.position.set(b.x, b.y + lift + (walking ? Math.abs(Math.sin(b.phase)) * 0.05 : 0), b.z);
     b.body.rotation.set(0, b.facing, 0);
     b.g.rotation.x = tip;
   }
 
   function reset() {
-    list.forEach(b => Object.assign(b, { x: b.out.x, z: b.out.z, facing: 0, state: 'waiting', wait: b.delay, path: [], bubble: '', bubbleT: 0, hits: 0, stunT: 0 }));
+    list.forEach(b => Object.assign(b, { x: b.out.x, z: b.out.z, y: 0, floor: 0, sus: 0, facing: 0, state: 'waiting', wait: b.delay, path: [], bubble: '', bubbleT: 0, hits: 0, stunT: 0 }));
     list.forEach(b => { b.cone.visible = false; b.body.visible = false; b.flame.visible = false; b.g.rotation.x = 0; });
   }
 

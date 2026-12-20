@@ -1,7 +1,7 @@
 // Kevin: a small boy in a red sweater, built from simple shapes.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { S, stepTo } from './house.js?v=20261220123901';
+import { S, stepTo } from './house.js?v=20261220124711';
 
 // Small canvas texture with a knitted rib pattern and a bump map, so the
 // sweater and jeans read as fabric instead of plastic.

@@ -3,13 +3,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220123901';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220123901';
-import { createNav } from './nav.js?v=20261220123901';
-import { createBurglars } from './burglars.js?v=20261220123901';
-import { createKevin } from './kevin.js?v=20261220123901';
-import { setupTouch } from './touch.js?v=20261220123901';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220123901';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220124711';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220124711';
+import { createNav } from './nav.js?v=20261220124711';
+import { createBurglars } from './burglars.js?v=20261220124711';
+import { createKevin } from './kevin.js?v=20261220124711';
+import { setupTouch } from './touch.js?v=20261220124711';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220124711';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -28,9 +28,9 @@ const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
 // Third and first person use a perspective camera, like Roblox or Fortnite.
 const pcam = new THREE.PerspectiveCamera(70, 1, 0.05, 200);
 let cam = camera;
-const CAM_MODES = ['third', 'first', 'top'];
+const CAM_MODES = ['top', 'third', 'first'];
 const CAM_NAMES = { third: 'Camera achter Kevin', first: 'Door Kevins ogen', top: 'Bovenaanzicht' };
-let camMode = 'third';
+let camMode = 'top';
 let yaw = Math.PI, pitch = 0.34; // yaw: direction the camera looks, same convention as Kevin's facing
 
 // ---------- Quality tiers ----------
@@ -319,7 +319,7 @@ function start() {
   $('start').hidden = true;
   $('hud').hidden = false;
   refreshTraps();
-  setCamMode('third');
+  setCamMode('top'); // the angled view from above is the default; V switches
   banner('Fase 1', 'Zet je vallen!');
 }
 

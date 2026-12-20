@@ -200,3 +200,5 @@ body.touch #touch-buttons { display: grid; grid-template-columns: auto auto; gri
 body.touch #trap-bar { bottom: calc(16px + env(safe-area-inset-bottom)); }
 body.touch .slot { width: 58px; height: 58px; }
 @media (max-width: 1100px) { body.touch #trap-bar { bottom: auto; top: 96px; } }
+
+.credit { margin: 18px 0 0; font: 700 15px Nunito, sans-serif; color: var(--amber); letter-spacing: 0.02em; }

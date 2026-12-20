@@ -2,7 +2,8 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { S, levelAt, onStairs } from './house.js?v=20261220143840';
+import { LEVEL } from './level.js?v=20261220145550';
+import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261220145550';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side
@@ -13,6 +14,8 @@ const STUN = {
   ice: { time: 3.5, anim: 'fall', say: ['Iiiiijs!', 'Glad!'] },
   torch: { time: 4.5, anim: 'burn', say: ['HEET HEET HEET!', 'Mijn hoofd!'] },
   paint: { time: 4.5, anim: 'fall', say: ['BONK!', 'Verfblik?!'] },
+  slide: { time: 3, anim: 'fall', say: ['Wieeee!', 'Ik glij weg!'] },
+  blind: { time: 3, anim: 'hop', say: ['Mijn ogen!', 'Ik zie niks!'] },
 };
 
 function buildModel(o) {
@@ -90,11 +93,16 @@ export function createBurglars(scene, nav, doors) {
     { name: 'Harry', coat: 0x4a3626, pants: 0x2b2b33, scarf: 0x7a2a2a, hat: 0x1f1f22, scale: 1.0, door: 'front', out: { x: 9.3 * S, z: 17 * S }, in: { x: 9.3 * S, z: 14 * S - 1.4 }, delay: 4, chase: 3.0, lines: ['Daar is ie!', 'Hé, jochie!'] },
     { name: 'Marv', coat: 0x5a5236, pants: 0x3a3226, scarf: 0x2f4a3a, scale: 1.12, crowbar: true, door: 'back', out: { x: 16.6 * S, z: -3 * S }, in: { x: 16.6 * S, z: 1.4 }, delay: 10, chase: 3.1, lines: ['Ik zie je!', 'Kom hier, knul!'] },
   ];
+  if (LEVEL === 2) {
+    // level 2: they come in through the cellar door, one after the other
+    Object.assign(defs[0], { door: 'cellar', out: { x: 21.4 * S, z: 7.2 * S }, in: { x: 18.6 * S, z: 7.2 * S }, floor: 3, delay: 3 });
+    Object.assign(defs[1], { door: 'cellar', out: { x: 21.4 * S, z: 7.2 * S }, in: { x: 18.6 * S, z: 7.9 * S }, floor: 3, delay: 9 });
+  }
   const list = defs.map(d => {
     const model = buildModel(d);
     scene.add(model.body);
     model.body.visible = false;
-    return { ...d, ...model, x: d.out.x, z: d.out.z, facing: 0, state: 'waiting', wait: d.delay, path: [], replan: 0, phase: 0, bubble: '', bubbleT: 0, stunT: 0, stunKind: null, lastSeen: null, memory: 0, hits: 0, sus: 0, focus: null, y: 0, floor: 0 };
+    return { ...d, ...model, x: d.out.x, z: d.out.z, facing: 0, state: 'waiting', wait: d.delay, path: [], replan: 0, phase: 0, bubble: '', bubbleT: 0, stunT: 0, stunKind: null, lastSeen: null, memory: 0, hits: 0, sus: 0, focus: null, floor: d.floor || 0, floor0: d.floor || 0, y: floorY(d.floor || 0), view: VIEW_RANGE, slide: null };
   });
 
   const say = (b, text, t = 2) => { b.bubble = text; b.bubbleT = t; };
@@ -127,7 +135,7 @@ export function createBurglars(scene, nav, doors) {
   function canSee(b, k) {
     const dx = k.x - b.x, dz = k.z - b.z;
     const d = Math.hypot(dx, dz);
-    if (d > VIEW_RANGE) return false;
+    if (d > b.view) return false;
     let a = Math.atan2(dx, dz) - b.facing;
     a = Math.atan2(Math.sin(a), Math.cos(a));
     if (d > 1.4 && Math.abs(a) > VIEW_HALF) return false;
@@ -150,14 +158,14 @@ export function createBurglars(scene, nav, doors) {
     scene.add(b.cone);
   }
   function updateCone(b, t) {
-    const show = b.body.visible && b.state !== 'stunned' && b.state !== 'enter' && b.state !== 'waiting';
+    const show = b.body.visible && b.g.visible && b.state !== 'stunned' && b.state !== 'enter' && b.state !== 'waiting' && b.state !== 'pit' && !b.hiddenInDark;
     b.cone.visible = show;
     if (!show) return;
     const pos = b.cone.geometry.attributes.position.array;
     pos[0] = b.x; pos[1] = b.y + 0.04; pos[2] = b.z;
     for (let i = 0; i <= RAYS; i++) {
       const a = b.facing - VIEW_HALF + (i / RAYS) * VIEW_HALF * 2;
-      const d = nav.sightDist(b.x, b.z, a, VIEW_RANGE, b.floor);
+      const d = nav.sightDist(b.x, b.z, a, b.view, b.floor);
       pos[(i + 1) * 3] = b.x + Math.sin(a) * d;
       pos[(i + 1) * 3 + 1] = b.y + 0.04;
       pos[(i + 1) * 3 + 2] = b.z + Math.cos(a) * d;
@@ -178,15 +186,60 @@ export function createBurglars(scene, nav, doors) {
     say(b, pick(s.say), 2.2);
     // He knows now that the kid is around here: search this part of the house
     // for a while instead of wandering off (the paint cans even send him back up).
-    b.focus = { x: b.trapAt.x, z: b.trapAt.z, floor: b.trapAt.floor, r: 7, t: 22 };
+    if (b.trapAt) b.focus = { x: b.trapAt.x, z: b.trapAt.z, floor: b.trapAt.floor, r: 7, t: 22 };
+    b.trapAt = null;
+    // on the ice slide he keeps sliding the way he was going
+    b.slide = kind === 'slide' ? { dx: Math.sin(b.facing), dz: Math.cos(b.facing), v: 6 } : null;
   }
 
-  // ctx: { kevin, noise, traps, onTrap(b, trap), onCatch(b) }
+  // Into the snow pit: out of the game, like in a cartoon.
+  function fallInPit(b, ctx) {
+    b.state = 'pit';
+    b.path = [];
+    b.slide = null;
+    b.x = ctx.pit.x + (b.name === 'Harry' ? -0.35 : 0.35); b.z = ctx.pit.z;
+    say(b, 'AAAAH!', 1.6);
+    ctx.onPit?.(b);
+  }
+  const overPit = (b, pit) => pit && b.floor === 0 && Math.hypot(b.x - pit.x, b.z - pit.z) < pit.r * 0.85;
+
+  let pitRef = null;
+  const avoidPit = (x, z, f) => !!pitRef && f === 0 && Math.hypot(x - pitRef.x, z - pitRef.z) < pitRef.r + 1.2;
+  function pathNearPit(b, pit) {
+    let px = b.x, pz = b.z;
+    for (const w of b.path) {
+      const d = Math.hypot(w.x - px, w.z - pz), n = Math.ceil(d / 0.3);
+      for (let k = 0; k <= n; k++) {
+        const x = px + (w.x - px) * k / n, z = pz + (w.z - pz) * k / n;
+        if (w.floor === 0 && Math.hypot(x - pit.x, z - pit.z) < pit.r + 0.6) return true;
+      }
+      px = w.x; pz = w.z;
+    }
+    return false;
+  }
+
+  // Blinded by Kevin's flashlight.
+  function blind(b) {
+    if (b.state === 'stunned' || b.state === 'pit' || b.state === 'waiting' || b.state === 'enter') return false;
+    stun(b, 'blind');
+    return true;
+  }
+
+  // ctx: { kevin, noise, traps, onTrap(b, trap), onCatch(b), pit, onPit(b), dark, lamp }
   function update(dt, t, ctx) {
     const k = ctx.kevin;
+    pitRef = ctx.pit || null;
     for (const b of list) {
       if (b.bubbleT > 0 && (b.bubbleT -= dt) <= 0) b.bubble = '';
       let walking = false;
+      // In the dark they see little, unless Kevin's flashlight gives him away.
+      b.view = ctx.dark ? (ctx.lamp ? 9 : 3.2) : VIEW_RANGE;
+      if (b.state === 'pit') {
+        if (b.bubbleT <= 0 && Math.random() < dt * 0.4) say(b, pick(['Haal me eruit!', 'Harry, help!', 'Brrr, koud!', 'Dit is jouw schuld!']), 2);
+        animate(b, false, dt, t);
+        updateCone(b, t);
+        continue;
+      }
 
       if (b.state === 'waiting') {
         if ((b.wait -= dt) <= 0) { b.state = 'enter'; b.body.visible = true; say(b, b.name === 'Harry' ? 'Hier woont een rijke familie...' : 'Achterdeur, Harry!', 2.5); }
@@ -202,7 +255,13 @@ export function createBurglars(scene, nav, doors) {
       } else if (b.state === 'stunned') {
         b.stunT -= dt;
         // hit by the paint cans on the stairs: tumble all the way down, like in the film
-        if (b.stunKind === 'paint' && onStairs(b.x, b.z)) {
+        if (b.slide && b.slide.v > 0) {
+          const nx = b.x + b.slide.dx * b.slide.v * dt, nz = b.z + b.slide.dz * b.slide.v * dt;
+          if (nav.walkable(nx, nz, b.floor)) { b.x = nx; b.z = nz; } else b.slide.v = 0;
+          b.slide.v = Math.max(0, b.slide.v - dt * 3.5);
+          if (overPit(b, ctx.pit)) { fallInPit(b, ctx); continue; }
+        }
+        if (b.stunKind === 'paint' && onMainStairs(b.x, b.z)) {
           b.z += dt * 4;
           const l = levelAt(b.x, b.z, b.floor);
           b.y = l.y; b.floor = l.floor;
@@ -262,7 +321,8 @@ export function createBurglars(scene, nav, doors) {
           }
         } else if (b.state === 'listen') {
           walking = true;
-          if (!b.path.length) b.path = nav.path(b.x, b.z, b.lastSeen.x, b.lastSeen.z, b.floor, b.lastSeen.floor);
+          const ls = b.lastSeen;
+          if (!b.path.length) b.path = ls.floor === b.floor && nav.clear(b.x, b.z, ls.x, ls.z, b.floor) ? [ls] : nav.path(b.x, b.z, ls.x, ls.z, b.floor, ls.floor);
           if (followPath(b, 2.8, dt)) { b.state = 'search'; b.path = []; }
         } else if (b.state === 'look') {
           b.stunT -= dt;
@@ -271,12 +331,15 @@ export function createBurglars(scene, nav, doors) {
         } else { // search: walk to random places in the house
           walking = true;
           if (!b.path.length) {
-            const p = nav.randomPoint(b.focus && b.focus.t > 0 ? b.focus : null);
+            const p = nav.randomPoint(b.focus && b.focus.t > 0 ? b.focus : null, avoidPit);
             b.path = nav.path(b.x, b.z, p.x, p.z, b.floor, p.floor);
+            // while just searching they walk around the pit (they only fall in when they are after Kevin)
+            if (ctx.pit && pathNearPit(b, ctx.pit)) b.path = [];
           }
           if (followPath(b, 2.0, dt)) { b.state = 'look'; b.stunT = 1 + Math.random() * 1.5; }
         }
 
+        if (overPit(b, ctx.pit)) { fallInPit(b, ctx); continue; }
         if (Math.hypot(k.x - b.x, k.z - b.z) < 0.6 && Math.abs(k.y - b.y) < 0.8) ctx.onCatch(b);
       }
 
@@ -285,7 +348,7 @@ export function createBurglars(scene, nav, doors) {
         for (const p of [...ctx.traps.placed]) {
           const reach = p.type === 'torch' ? 1.1 : p.type === 'paint' ? 0.8 : 0.55;
           if (Math.hypot(p.x - b.x, p.z - b.z) < reach && Math.abs((p.y || 0) - b.y) < 1.2) {
-            b.trapAt = { x: p.x, z: p.z, floor: (p.y || 0) > 1 ? 1 : 0 };
+            b.trapAt = { x: p.x, z: p.z, floor: p.floor ?? b.floor };
             stun(b, p.type);
             ctx.onTrap(b, p);
             break;
@@ -325,15 +388,20 @@ export function createBurglars(scene, nav, doors) {
         b.legR.rotation.x = -Math.sin(t * 18) * 0.8;
       }
     }
+    if (b.state === 'pit') { // stuck up to the chest in the snow, waving
+      lift = -1.05 * b.scale;
+      b.armL.rotation.x = -2.6 + Math.sin(t * 6 + b.scale) * 0.5;
+      b.armR.rotation.x = -2.6 - Math.sin(t * 6 + b.scale) * 0.5;
+    }
     b.body.position.set(b.x, b.y + lift + (walking ? Math.abs(Math.sin(b.phase)) * 0.05 : 0), b.z);
     b.body.rotation.set(0, b.facing, 0);
     b.g.rotation.x = tip;
   }
 
   function reset() {
-    list.forEach(b => Object.assign(b, { x: b.out.x, z: b.out.z, y: 0, floor: 0, sus: 0, facing: 0, state: 'waiting', wait: b.delay, path: [], focus: null, bubble: '', bubbleT: 0, hits: 0, stunT: 0 }));
+    list.forEach(b => Object.assign(b, { x: b.out.x, z: b.out.z, floor: b.floor0, y: floorY(b.floor0), sus: 0, facing: 0, state: 'waiting', wait: b.delay, path: [], focus: null, slide: null, bubble: '', bubbleT: 0, hits: 0, stunT: 0 }));
     list.forEach(b => { b.cone.visible = false; b.body.visible = false; b.flame.visible = false; b.g.rotation.x = 0; });
   }
 
-  return { list, update, reset };
+  return { list, update, reset, blind };
 }

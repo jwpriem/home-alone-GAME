@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as tex from './textures.js?v=20261220143840';
+import { LEVEL } from './level.js?v=20261220145550';
+import * as tex from './textures.js?v=20261220145550';
 
 export const WALL_H = 3.2;
 // The whole house is built at this scale: rooms, doors and furniture are 15%
@@ -13,19 +14,57 @@ export const WALL_H = 3.2;
 export const S = 1.15;
 const T = 0.2; // wall thickness
 
-// ---------- Two floors and the staircase ----------
-// The stairs climb north from z = 12.6 to z = 7.0 (floor plan units) up to the
-// first floor at 3.24 m. Everything exported here is in world units (scaled).
+// ---------- Floors and ramps ----------
+// Floors: 0 = ground floor, 1 = first floor (and the treehouse), 2 = roof, 3 = basement.
+// Ramps (stairs and ladders) join two floors; walking along one changes your height.
+// Everything exported here is in world units (scaled).
 const UP = 0.27 * 12; // first floor height in floor plan units
 export const FLOOR_Y = UP * S;
-const ST = { x0: 10.6 * S, x1: 11.8 * S, zTop: 7.03 * S, zBot: 12.64 * S };
-export const STAIRS = { ...ST, x: 11.2 * S };
-export const onStairs = (x, z) => x > ST.x0 && x < ST.x1 && z > ST.zTop && z < ST.zBot;
-export const rampY = z => Math.min(1, Math.max(0, (ST.zBot - z) / (ST.zBot - ST.zTop))) * FLOOR_Y;
+export const floorY = f => [0, FLOOR_Y, 2 * FLOOR_Y, -FLOOR_Y][f];
+// axis: the direction it climbs along; lo / hi: the coordinate of the low and the high end;
+// c0..c1: its width across; from: the lower floor, to: the upper floor.
+const ramp = (axis, lo, hi, c0, c1, from, to, name) => ({ axis, lo: lo * S, hi: hi * S, c0: c0 * S, c1: c1 * S, from, to, name });
+export const RAMPS = [ramp('z', 12.64, 7.03, 10.6, 11.8, 0, 1, 'stairs')];
+if (LEVEL === 2) RAMPS.push(
+  ramp('z', 12.8, 9.8, 8.0, 9.0, 1, 2, 'attic'), // ladder from the landing up through the hatch to the roof
+  ramp('x', 16.4, 13.0, 12.6, 13.75, 3, 0, 'cellar'), // cellar stairs in the dining room
+  ramp('z', -5.2, -8.5, 2.6, 3.4, 0, 1, 'tree'), // ladder up the treehouse
+);
+const MAIN = RAMPS[0];
+export const STAIRS = { x0: MAIN.c0, x1: MAIN.c1, zTop: MAIN.hi, zBot: MAIN.lo, x: (MAIN.c0 + MAIN.c1) / 2 };
+const inRamp = (r, x, z) => {
+  const a = r.axis === 'z' ? z : x, c = r.axis === 'z' ? x : z;
+  return c > r.c0 && c < r.c1 && a > Math.min(r.lo, r.hi) && a < Math.max(r.lo, r.hi);
+};
+const rampHeight = (r, x, z) => {
+  const a = r.axis === 'z' ? z : x;
+  const t = Math.min(1, Math.max(0, (a - r.lo) / (r.hi - r.lo)));
+  return floorY(r.from) + t * (floorY(r.to) - floorY(r.from));
+};
+// The ramp at (x, z) for someone on floor f (any floor when f is left out).
+export const rampAt = (x, z, f) => RAMPS.find(r => (f === undefined || r.from === f || r.to === f) && inRamp(r, x, z)) || null;
+export const onStairs = (x, z, f) => !!rampAt(x, z, f);
+export const onMainStairs = (x, z) => inRamp(MAIN, x, z);
 // Height and floor at (x, z) for someone who was on floor f.
 export function levelAt(x, z, f) {
-  if (onStairs(x, z)) { const y = rampY(z); return { y, floor: y >= FLOOR_Y / 2 ? 1 : 0 }; }
-  return { y: f * FLOOR_Y, floor: f };
+  const r = rampAt(x, z, f);
+  if (r) {
+    const y = rampHeight(r, x, z);
+    return { y, floor: Math.abs(y - floorY(r.to)) < Math.abs(y - floorY(r.from)) ? r.to : r.from };
+  }
+  return { y: floorY(f), floor: f };
+}
+// Where to walk on floor f to get one floor closer to floor target (for the arrow that shows the way).
+export function wayTo(f, target) {
+  const end = (name, top) => {
+    const r = RAMPS.find(q => q.name === name);
+    const a = (top ? r.hi : r.lo) + Math.sign(top ? r.hi - r.lo : r.lo - r.hi) * 0.6, c = (r.c0 + r.c1) / 2;
+    return r.axis === 'z' ? { x: c, z: a } : { x: a, z: c };
+  };
+  if (f === 0) return target === 3 ? end('cellar', true) : end('stairs', false);
+  if (f === 1) return target === 2 ? end('attic', false) : end('stairs', true);
+  if (f === 2) return end('attic', true);
+  return end('cellar', false);
 }
 // Can a body of radius r stand at (x, z), coming from height y on floor f?
 // Returns the new { y, floor }, or null when a wall, furniture or a drop is in the way.
@@ -33,7 +72,7 @@ export function stepTo(colliders, x, z, y, f, r) {
   const l = levelAt(x, z, f);
   if (Math.abs(l.y - y) > 0.45) return null;
   for (const c of colliders) {
-    if (c.floor === l.floor && x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) return null;
+    if (c.floor === l.floor && !c.burglarOnly && x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) return null;
   }
   return l;
 }
@@ -158,7 +197,14 @@ export function buildHouse(scene, quality = 'high') {
   }
 
   // ---------- Outside ----------
-  const snowGround = mesh(new THREE.PlaneGeometry(140, 140), std(0xcfd9ea, { roughness: 0.95 }), 10, -0.02, 7, root, false);
+  // (level 2: with a hole where the cellar stairs go down)
+  const groundGeo = (() => {
+    if (LEVEL !== 2) return new THREE.PlaneGeometry(140, 140);
+    const sh = new THREE.Shape([new THREE.Vector2(-70, -70), new THREE.Vector2(70, -70), new THREE.Vector2(70, 70), new THREE.Vector2(-70, 70)]);
+    sh.holes.push(new THREE.Path([new THREE.Vector2(3, -6.75), new THREE.Vector2(3, -5.6), new THREE.Vector2(6.4, -5.6), new THREE.Vector2(6.4, -6.75)]));
+    return new THREE.ShapeGeometry(sh);
+  })();
+  const snowGround = mesh(groundGeo, std(0xcfd9ea, { roughness: 0.95 }), 10, -0.02, 7, root, false);
   snowGround.rotation.x = -Math.PI / 2;
   snowGround.receiveShadow = true;
   const path = mesh(new THREE.PlaneGeometry(1.6, 10), std(0x6f7480, { roughness: 0.9 }), 9.3, -0.01, 19, root, false);
@@ -198,7 +244,17 @@ export function buildHouse(scene, quality = 'high') {
   streetLamp(19, 23.6);
 
   // ---------- Floors ----------
+  const CELLAR_HOLE = { x0: 13.0, x1: 16.4, z0: 12.6, z1: 13.75 };
   for (const r of ROOMS) {
+    if (LEVEL === 2 && r.id === 'dining') {
+      const H = CELLAR_HOLE;
+      for (const [x0, x1, z0, z1] of [[r.x0, r.x1, r.z0, H.z0], [r.x0, r.x1, H.z1, r.z1], [r.x0, H.x0, H.z0, H.z1], [H.x1, r.x1, H.z0, H.z1]]) {
+        const f = mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), tex.woodFloor(x1 - x0, z1 - z0), (x0 + x1) / 2, 0.005, (z0 + z1) / 2, root, false);
+        f.rotation.x = -Math.PI / 2;
+        f.receiveShadow = true;
+      }
+      continue;
+    }
     const w = r.x1 - r.x0, d = r.z1 - r.z0;
     const f = mesh(new THREE.PlaneGeometry(w, d), r.floor === 'tiles' ? tex.tiles(w, d) : tex.woodFloor(w, d), (r.x0 + r.x1) / 2, 0.005, (r.z0 + r.z1) / 2, root, false);
     f.rotation.x = -Math.PI / 2;
@@ -265,8 +321,8 @@ export function buildHouse(scene, quality = 'high') {
     }
     parts.push({ s: cur, e: end, kind: 'wall' });
 
-    const wallMats = Array(6).fill(w.ext ? brickMat : paperMat);
-    if (w.ext) wallMats[FACE[w.ext]] = paperMat;
+    const wallMats = Array(6).fill(w.ext || w.bare ? brickMat : paperMat);
+    if (w.ext && !w.bare) wallMats[FACE[w.ext]] = paperMat;
     wallMats[2] = M.darkWood;
 
     for (const p of parts) {
@@ -277,6 +333,11 @@ export function buildHouse(scene, quality = 'high') {
       const g = new THREE.Group(); // the cutaway scales this group in y as a whole
       g.userData.dynamic = true;
       base.add(g);
+      if (p.kind === 'open') { // an open doorway (the back door in level 2): only the lintel
+        wallBlock(alongX, fixed, p.s, p.e, 2.3, WALL_H, wallMats, g);
+        walls.push({ mesh: g, alongX, fixed, min: p.s, max: p.e, fullH: WALL_H, h: WALL_H, door: false, floor });
+        continue;
+      }
       if (p.kind === 'wall') {
         wallBlock(alongX, fixed, p.s, p.e, 0, WALL_H, wallMats, g);
       } else if (p.kind === 'window') {
@@ -296,14 +357,16 @@ export function buildHouse(scene, quality = 'high') {
         wallBlock(alongX, fixed, p.s, p.e, 2.3, WALL_H, wallMats, g); // lintel above the door
       }
       addCollider(x, z, alongX ? len : T, alongX ? T : len, p.kind === 'wall' || p.kind === 'window' ? { wall: true } : { door: p.kind });
-      const entry = { mesh: g, alongX, fixed, min: p.s, max: p.e, fullH: WALL_H, h: WALL_H, door: p.kind === 'door' || p.kind === 'front', floor };
+      const isDoor = p.kind === 'door' || p.kind === 'front' || p.kind === 'cellar';
+      const entry = { mesh: g, alongX, fixed, min: p.s, max: p.e, fullH: WALL_H, h: WALL_H, door: isDoor, floor };
       if (p.kind === 'front') frontDoor = entry;
-      if (entry.door) doors[p.kind === 'front' ? 'front' : 'back'] = entry;
+      if (isDoor) doors[p.kind === 'door' ? 'back' : p.kind] = entry;
       walls.push(entry);
     }
   }
   }
-  buildWalls(WALLS);
+  // in level 2 the back door stands open: Kevin can run out into the garden
+  buildWalls(LEVEL === 2 ? WALLS.map(w => ({ ...w, gaps: w.gaps?.map(g => (g[2] === 'door' ? [g[0], g[1], 'open'] : g)) })) : WALLS);
   const wallAt = (alongX, fixed, along) => walls.find(w => w.alongX === alongX && w.fixed === fixed && along >= w.min && along <= w.max)?.mesh || root;
 
   // Wreath on the front door (outside).
@@ -871,11 +934,221 @@ export function buildHouse(scene, quality = 'high') {
 
   floor = 0; base = root; shadows = true;
 
-  const drawCalls = mergeStatic(root) + mergeStatic(up);
+  // ================= Level 2: the back garden, the roof and the basement =================
+  let roof = null, cellar = null, pit = null, zip = null;
+  if (LEVEL === 2) {
+    const wood = std(0x6b4a2e, { roughness: 0.85 }), plank = std(0x8a6440, { roughness: 0.8 });
+    const iron = std(0x2a2b2e, { roughness: 0.55, metalness: 0.5 });
+    const concrete = std(0x6a6660, { roughness: 0.95 });
+    // a ladder between two heights, climbing along z
+    const ladder = (cx, zLo, zHi, yLo, yHi, w, parent) => {
+      const dz = zHi - zLo, dy = yHi - yLo, L = Math.hypot(dz, dy), dir = Math.sign(dz);
+      for (const sx of [-w / 2, w / 2]) {
+        const r = mesh(new THREE.BoxGeometry(0.07, 0.07, L + 0.3), wood, cx + sx, (yLo + yHi) / 2, (zLo + zHi) / 2, parent);
+        r.rotation.x = -dir * Math.atan2(dy, Math.abs(dz));
+      }
+      const n = Math.round(L / 0.32);
+      for (let k = 1; k < n; k++) mesh(new THREE.BoxGeometry(w, 0.05, 0.06), plank, cx, yLo + dy * k / n, zLo + dz * k / n, parent);
+    };
+
+    // ---------- the garden ----------
+    floor = 0; base = root; shadows = true;
+    const fence = (x0, z0, x1, z1) => {
+      const alongX = z0 === z1, len = alongX ? x1 - x0 : z1 - z0;
+      for (let t = 0; t <= len + 0.01; t += 0.6) box(0.1, 1.25, 0.1, wood, alongX ? x0 + t : x0, 0, alongX ? z0 : z0 + t);
+      [0.45, 1.0].forEach(y => box(alongX ? len : 0.06, 0.1, alongX ? 0.06 : len, plank, (x0 + x1) / 2, y, (z0 + z1) / 2));
+      addCollider((x0 + x1) / 2, (z0 + z1) / 2, alongX ? len : 0.2, alongX ? 0.2 : len, { wall: true });
+    };
+    fence(-1, -15, 21, -15); fence(-1, -15, -1, 0); fence(21, -15, 21, 0); fence(-1, 0, -0.1, 0); fence(20.1, 0, 21, 0);
+    // stepping stones from the back door
+    for (let i = 0; i < 7; i++) {
+      const st = mesh(new THREE.CircleGeometry(0.32, 12), concrete, 16.6 - i * 1.0, 0.01, -1.0 - i * 0.9, root, false);
+      st.rotation.x = -Math.PI / 2;
+    }
+    // the big pines in the garden get a trunk you can hide behind
+    for (const [x, z] of [[12, -5], [6, -7]]) addCollider(x, z, 1.1, 1.1, { cover: true });
+
+    // treehouse: posts, a platform at first floor height, a little hut and a ladder
+    cyl(0.45, 0.65, UP + 4, M.trunk, 3, 0, -12.5);
+    addCollider(3, -12.5, 1.2, 1.2, { cover: true });
+    [[0.0, 1.0, -0.4, 0.7], [1.2, 0.9, 0.5, -0.6], [-1.3, 1.1, 0.6, 0.5]].forEach(([x, y, z, r]) => {
+      const b = cyl(0.12, 0.18, 2.2, M.trunk, 3 + x * 0.4, UP + 2.6 + y, -12.5 + z * 0.4);
+      b.rotation.z = r; b.rotation.x = z * 0.4;
+    });
+    [[3, UP + 5.2, -12.3, 1.6], [1.9, UP + 4.6, -12.0, 1.1], [4.2, UP + 4.7, -12.8, 1.2]].forEach(([x, y, z, r]) => {
+      mesh(new THREE.SphereGeometry(r, 14, 10), M.needle, x, y, z);
+      mesh(new THREE.SphereGeometry(r * 0.8, 14, 8, 0, Math.PI * 2, 0, Math.PI / 3), M.snow, x, y + r * 0.25, z, root, false);
+    });
+    [[1.6, -11.4], [4.4, -11.4], [1.6, -8.6], [4.4, -8.6]].forEach(([x, z]) => { cyl(0.09, 0.09, UP, wood, x, 0, z); addCollider(x, z, 0.25, 0.25); });
+    box(3.2, 0.18, 3.2, plank, 3, UP - 0.18, -10);
+    ladder(3, -5.2, -8.5, 0, UP, 0.8, root);
+    floor = 1;
+    const railX = (x0, x1, z) => { box(x1 - x0, 0.08, 0.08, plank, (x0 + x1) / 2, UP + 0.9, z); for (let x = x0; x <= x1 + 0.01; x += 0.5) box(0.06, 0.9, 0.06, wood, x, UP, z); addCollider((x0 + x1) / 2, z, x1 - x0, 0.15, { kevinOnly: true }); };
+    const railZ = (z0, z1, x) => { box(0.08, 0.08, z1 - z0, plank, x, UP + 0.9, (z0 + z1) / 2); for (let z = z0; z <= z1 + 0.01; z += 0.5) box(0.06, 0.9, 0.06, wood, x, UP, z); addCollider(x, (z0 + z1) / 2, 0.15, z1 - z0, { kevinOnly: true }); };
+    railX(1.5, 2.6, -8.5); railX(3.4, 4.5, -8.5);
+    railZ(-10.1, -8.5, 1.5); railZ(-10.1, -8.5, 4.5);
+    // the hut on the back half: you can hide in it
+    const hutWall = std(0x7a5232, { roughness: 0.85 });
+    box(3.0, 2.0, 0.12, hutWall, 3, UP, -11.45); addCollider(3, -11.45, 3.0, 0.2, { cover: true });
+    box(0.12, 2.0, 1.5, hutWall, 1.56, UP, -10.8); addCollider(1.56, -10.8, 0.2, 1.5, { cover: true });
+    box(0.12, 2.0, 1.5, hutWall, 4.44, UP, -10.8); addCollider(4.44, -10.8, 0.2, 1.5, { cover: true });
+    [-1, 1].forEach(sd => { const r = box(1.75, 0.1, 1.9, std(0x8e1f26, { roughness: 0.8 }), 3 + sd * 0.78, UP + 2.15, -10.75); r.rotation.z = -sd * 0.5; });
+    box(0.6, 0.4, 0.04, glow(0xffc27a, 1.6), 3, UP + 1.1, -11.38); // a lit window at the back
+    rbox(0.7, 0.35, 0.5, 0.05, M.navy, 2.2, UP, -11.0); // a chest with comics
+    pointLight(0xffc27a, 4, 3, UP + 1.7, -10.6, { distance: 9 });
+    floor = 0;
+
+    // the snow pit, covered with branches: lure them in here!
+    const PIT = { x: 9.2, z: -10.2, r: 1.35 };
+    const hole = mesh(new THREE.CircleGeometry(PIT.r, 24), std(0x2a3442, { roughness: 1 }), PIT.x, 0.012, PIT.z, root, false);
+    hole.rotation.x = -Math.PI / 2;
+    const rim = mesh(new THREE.TorusGeometry(PIT.r, 0.14, 8, 28), M.snow, PIT.x, 0.02, PIT.z, root, false);
+    rim.rotation.x = Math.PI / 2; rim.scale.z = 0.5;
+    for (let i = 0; i < 7; i++) {
+      const st = cyl(0.03, 0.04, PIT.r * 2.1, M.trunk, PIT.x, 0.05, PIT.z, root, 5);
+      st.rotation.set(Math.PI / 2, 0, i * 0.45 + 0.2);
+      st.position.y = 0.06;
+    }
+    addCollider(PIT.x, PIT.z, PIT.r * 2, PIT.r * 2, { kevinOnly: true }); // Kevin knows where it is
+    pit = { x: PIT.x * S, z: PIT.z * S, r: PIT.r * S };
+
+    // more garden: a snowman, a shed, a woodpile, a sled and the porch lamp
+    [[0.55, 0.5], [0.4, 1.25], [0.28, 1.8]].forEach(([r, y]) => mesh(new THREE.SphereGeometry(r, 16, 12), M.snow, 15.5, y, -6));
+    mesh(new THREE.ConeGeometry(0.05, 0.25, 8), std(0xf28c28), 15.5, 1.82, -5.75).rotation.x = Math.PI / 2;
+    cyl(0.2, 0.2, 0.3, M.black, 15.5, 2.0, -6);
+    addCollider(15.5, -6, 1.0, 1.0, { cover: true });
+    box(3.4, 2.3, 2.6, std(0x5b6b4a, { roughness: 0.85 }), 18.6, 0, -12.6);
+    box(3.7, 0.15, 2.9, std(0x8e1f26, { roughness: 0.8 }), 18.6, 2.3, -12.6);
+    box(1.0, 1.9, 0.05, plank, 18.6, 0, -11.28);
+    addCollider(18.6, -12.6, 3.4, 2.6, { cover: true });
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 6 - i; k++) cyl(0.13, 0.13, 0.7, M.trunk, 6.2 + k * 0.28 + i * 0.14, 0.13 + i * 0.24, -14.4, root, 8).rotation.x = Math.PI / 2;
+    addCollider(6.9, -14.4, 2.0, 0.8);
+    box(0.5, 0.06, 1.2, M.red, 13.4, 0.12, -2.2);
+    pointLight(0xffd9a0, 4, 16.6, 2.6, -0.7, { distance: 10, outside: true });
+
+    // ---------- the roof (only drawn while Kevin is up there) ----------
+    roof = new THREE.Group();
+    roof.position.y = 2 * UP;
+    roof.userData.dynamic = true;
+    root.add(roof);
+    floor = 2; base = roof; shadows = false;
+    const roofMat = std(0xdfe6f0, { roughness: 0.9 });
+    const HATCH = { x0: 8.0, x1: 9.0, z0: 9.8, z1: 12.8 };
+    for (const [x0, x1, z0, z1] of [[-0.1, 20.1, -0.1, HATCH.z0], [-0.1, 20.1, HATCH.z1, 14.1], [-0.1, HATCH.x0, HATCH.z0, HATCH.z1], [HATCH.x1, 20.1, HATCH.z0, HATCH.z1]]) {
+      const pl = mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), roofMat, (x0 + x1) / 2, 0, (z0 + z1) / 2, roof, false);
+      pl.rotation.x = -Math.PI / 2;
+    }
+    box(20.2, 0.25, 14.2, std(0x3a2a22), 10, -0.26, 7, roof); // the edge of the roof
+    const parapet = (cx, cz, w, d) => { box(w, 0.55, d, brickMat, cx, 0, cz, roof); addCollider(cx, cz, w, d, { wall: true }); };
+    parapet(10, -0.05, 20.2, 0.3); parapet(10, 14.05, 20.2, 0.3); parapet(-0.05, 7, 0.3, 14.2); parapet(20.05, 7, 0.3, 14.2);
+    box(1.0, 1.7, 1.0, brickMat, 3.5, 0, 9.5, roof); addCollider(3.5, 9.5, 1.0, 1.0, { cover: true }); // chimney
+    box(1.1, 0.12, 1.1, M.darkWood, 3.5, 1.7, 9.5, roof);
+    box(0.9, 1.4, 0.9, brickMat, 15, 0, 11, roof); addCollider(15, 11, 0.9, 0.9, { cover: true });
+    cyl(0.03, 0.03, 2.2, M.steel, 16.5, 0, 3, roof, 6); // tv antenna
+    [0.6, 0.9, 1.2].forEach((y, i) => box(1.2 - i * 0.3, 0.03, 0.03, M.steel, 16.5, 1.2 + y, 3, roof));
+    // railing around the hatch, open on the north side where the ladder arrives
+    for (const [cx, cz, w, d] of [[HATCH.x0 - 0.05, 11.3, 0.1, 3.0], [HATCH.x1 + 0.05, 11.3, 0.1, 3.0], [8.5, HATCH.z1 + 0.05, 1.2, 0.1]]) {
+      box(w, 0.08, d, M.steel, cx, 0.9, cz, roof);
+      addCollider(cx, cz, w + 0.05, d + 0.05, { kevinOnly: true }); // (the burglars' routes keep to the middle anyway)
+    }
+    // the zipline: a pole on the north edge, the cable down to the treehouse
+    const ZA = { x: 4.0, z: 0.9 }, ZB = { x: 3.0, z: -9.8 };
+    cyl(0.07, 0.09, 2.6, iron, ZA.x, 0, ZA.z, roof, 10);
+    addCollider(ZA.x, ZA.z, 0.3, 0.3);
+    floor = 0; base = root;
+    const top = new THREE.Vector3(ZA.x, 2 * UP + 2.45, ZA.z), end = new THREE.Vector3(ZB.x, UP + 2.2, ZB.z);
+    const cable = mesh(new THREE.CylinderGeometry(0.015, 0.015, top.distanceTo(end), 6), M.black, 0, 0, 0, root, false);
+    cable.position.copy(top).add(end).multiplyScalar(0.5);
+    cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(top).normalize());
+    cyl(0.05, 0.05, 2.4, iron, ZB.x, UP, ZB.z, root, 8);
+    zip = { start: { x: ZA.x * S, z: (ZA.z + 0.7) * S }, top: top.clone().multiplyScalar(S), end: end.clone().multiplyScalar(S), land: { x: 3.0 * S, z: -9.3 * S } };
+
+    // the ladder up from the landing through the hatch
+    floor = 1; base = up;
+    ladder(8.5, 12.8, 9.8, 0, UP, 0.8, up);
+    box(1.3, 0.12, 0.12, M.darkWood, 8.5, UP - 0.12, 9.75, up);
+
+    // ---------- the cellar stairs from the dining room ----------
+    floor = 0; base = root;
+    const H = CELLAR_HOLE;
+    const cellarSteps = (parent, y0) => {
+      const n = 12, len = (H.x1 - H.x0) / n;
+      for (let i = 0; i < n; i++) {
+        const h = UP * (n - i) / n;
+        box(len, h, H.z1 - H.z0, M.darkWood, H.x0 + (i + 0.5) * len, y0, (H.z0 + H.z1) / 2, parent);
+      }
+    };
+    cellarSteps(root, -UP);
+    // the shaft under the hole, and a railing around it upstairs
+    box(H.x1 - H.x0, UP, 0.1, brickMat, (H.x0 + H.x1) / 2, -UP, H.z0 - 0.05);
+    box(H.x1 - H.x0, UP, 0.1, brickMat, (H.x0 + H.x1) / 2, -UP, H.z1 + 0.05);
+    box(0.1, UP, H.z1 - H.z0, brickMat, H.x1 + 0.05, -UP, (H.z0 + H.z1) / 2);
+    box(H.x1 - H.x0 - 0.3, 0.07, 0.07, M.darkWood, (H.x0 + H.x1) / 2 + 0.15, 0.95, H.z0 - 0.05);
+    box(0.07, 0.07, H.z1 - H.z0, M.darkWood, H.x1 + 0.05, 0.95, (H.z0 + H.z1) / 2);
+    for (let x = H.x0 + 0.3; x <= H.x1 + 0.01; x += 0.3) cyl(0.018, 0.018, 0.95, M.cream, x, 0, H.z0 - 0.05, root, 6);
+    addCollider((H.x0 + H.x1) / 2 + 0.15, H.z0 - 0.05, H.x1 - H.x0 - 0.3, 0.12);
+    addCollider(H.x1 + 0.05, (H.z0 + H.z1) / 2, 0.12, H.z1 - H.z0 + 0.1);
+
+    // ---------- the basement ----------
+    cellar = new THREE.Group();
+    cellar.scale.setScalar(S);
+    cellar.position.y = -UP * S;
+    cellar.visible = false;
+    scene.add(cellar);
+    floor = 3; base = cellar; shadows = false;
+    const cfloor = mesh(new THREE.PlaneGeometry(8, 9), concrete, 16, 0.005, 9.5, cellar, false);
+    cfloor.rotation.x = -Math.PI / 2;
+    buildWalls([
+      { a: [12 - T / 2, 5], b: [20 + T / 2, 5], bare: true },
+      { a: [12 - T / 2, 14], b: [20 + T / 2, 14], bare: true },
+      { a: [12, 5], b: [12, 14], bare: true },
+      { a: [20, 5], b: [20, 14], bare: true, gaps: [[6.6, 7.8, 'cellar']] },
+      { a: [12, 9.5], b: [20, 9.5], bare: true, gaps: [[16.6, 18.2]] },
+    ]);
+    cellarSteps(cellar, 0);
+    addCollider(H.x0 + 1.2, H.z0 - 0.1, 2.4, 0.15); // the side of the stairs
+    const clight = (x, y, z, c, i, d, flicker = false) => {
+      const l = new THREE.PointLight(c, i, d, 2);
+      l.position.set(x, y, z);
+      cellar.add(l);
+      lights.push({ light: l, base: i, flicker });
+      mesh(new THREE.SphereGeometry(0.07, 10, 8), glow(0xfff0c8, 4), x, y + 0.3, z, cellar, false);
+      cyl(0.006, 0.006, WALL_H - y - 0.35, M.black, x, y + 0.35, z, cellar, 4);
+    };
+    clight(15.5, 2.4, 7.2, 0xffe0b0, 5, 9);
+    clight(15, 2.4, 11.5, 0xffd09a, 4, 8);
+    // the old boiler: rumbling, with a glowing fire window (you can hide behind it)
+    rbox(1.6, 2.0, 1.4, 0.15, iron, 18.6, 0, 12.4);
+    box(0.5, 0.35, 0.05, glow(0xff7a1a, 3), 18.6, 0.6, 11.68);
+    [[18.2, 12.2], [19.0, 12.6]].forEach(([x, z]) => cyl(0.12, 0.12, WALL_H - 2.0, M.steel, x, 2.0, z, cellar, 10));
+    cyl(0.08, 0.08, 3.5, M.steel, 16.8, 2.6, 12.4, cellar, 8).rotation.z = Math.PI / 2;
+    addCollider(18.6, 12.4, 1.7, 1.5, { cover: true });
+    const fire = new THREE.PointLight(0xff7a2a, 4, 6, 2);
+    fire.position.set(18.6, 0.7, 11.2);
+    cellar.add(fire);
+    lights.push({ light: fire, base: 4, flicker: true });
+    cyl(0.35, 0.35, 1.7, std(0xb8bcc2, { metalness: 0.5, roughness: 0.4 }), 13.0, 0, 10.4, cellar, 16); // water heater
+    addCollider(13.0, 10.4, 0.75, 0.75, { cover: true });
+    // shelves with jars, crates, a workbench
+    for (const y of [0.4, 1.0, 1.6]) box(3.6, 0.05, 0.45, wood, 15, y, 5.35);
+    [13.4, 15, 16.6].forEach(x => box(0.06, 1.9, 0.45, wood, x, 0, 5.35));
+    for (let i = 0; i < 14; i++) cyl(0.07, 0.07, 0.22, std([0xc0262d, 0xf2a93b, 0x3aa15a, 0xd9c7a0][i % 4], { roughness: 0.3 }), 13.4 + (i % 7) * 0.5, i < 7 ? 0.45 : 1.05, 5.35, cellar, 8);
+    addCollider(15, 5.35, 3.7, 0.5);
+    rbox(1.2, 0.9, 1.0, 0.04, plank, 15.2, 0, 7.6);
+    rbox(0.9, 0.7, 0.8, 0.04, plank, 15.3, 0.9, 7.55);
+    addCollider(15.2, 7.6, 1.2, 1.0, { cover: true });
+    box(0.7, 0.85, 1.3, wood, 19.55, 0, 8.7);
+    addCollider(19.55, 8.7, 0.7, 1.3);
+
+    floor = 0; base = root; shadows = true;
+  }
+
+
+  const drawCalls = mergeStatic(root) + mergeStatic(up) + (roof ? mergeStatic(roof) : 0) + (cellar ? mergeStatic(cellar) : 0);
   // Hand out everything game logic uses in world (scaled) coordinates.
   for (const c of colliders) { c.minX *= S; c.maxX *= S; c.minZ *= S; c.maxZ *= S; }
   for (const w of walls) { w.fixed *= S; w.min *= S; w.max *= S; }
-  return { colliders, walls, lights, twinkles, doors, flames, drawCalls, upper: up };
+  return { colliders, walls, lights, twinkles, doors, flames, drawCalls, upper: up, root, roof, cellar, pit, zip };
 }
 
 // Performance: merge every static mesh that shares a material into one mesh,
@@ -915,7 +1188,20 @@ function mergeStatic(root) {
   return count;
 }
 
+const AREAS = [
+  ROOMS,
+  UP_ROOMS,
+  [{ id: 'roof', name: 'Het dak', x0: 0, x1: 20, z0: 0, z1: 14 }],
+  [
+    { id: 'storage', name: 'Voorraadkelder', x0: 12, x1: 20, z0: 5, z1: 9.5 },
+    { id: 'boiler', name: 'Ketelruimte', x0: 12, x1: 20, z0: 9.5, z1: 14 },
+  ],
+];
+if (LEVEL === 2) {
+  AREAS[0] = [...ROOMS, { id: 'garden', name: 'Achtertuin', x0: -1, x1: 21, z0: -15, z1: 0 }];
+  AREAS[1] = [...UP_ROOMS, { id: 'treehouse', name: 'Boomhut', x0: 1.5, x1: 4.5, z0: -11.5, z1: -8.5 }];
+}
 export function roomAt(x, z, f = 0) {
   x /= S; z /= S;
-  return (f ? UP_ROOMS : ROOMS).find(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1) || null;
+  return (AREAS[f] || []).find(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1) || null;
 }

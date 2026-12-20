@@ -3,13 +3,14 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y } from './house.js?v=20261220143840';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220143840';
-import { createNav } from './nav.js?v=20261220143840';
-import { createBurglars } from './burglars.js?v=20261220143840';
-import { createKevin } from './kevin.js?v=20261220143840';
-import { setupTouch } from './touch.js?v=20261220143840';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220143840';
+import { LEVEL } from './level.js?v=20261220145550';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220145550';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220145550';
+import { createNav } from './nav.js?v=20261220145550';
+import { createBurglars } from './burglars.js?v=20261220145550';
+import { createKevin } from './kevin.js?v=20261220145550';
+import { setupTouch } from './touch.js?v=20261220145550';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong } from './audio.js?v=20261220145550';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -19,6 +20,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 
+if (LEVEL === 2) document.body.classList.add('level2');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1a2e);
 scene.fog = new THREE.FogExp2(0x0d1a2e, 0.012);
@@ -87,7 +89,8 @@ resize();
 
 // ---------- Light ----------
 // Cold winter night from above, warm wood bouncing light from below.
-scene.add(new THREE.HemisphereLight(0x7d95c9, 0x6a4528, 0.55));
+const hemi = new THREE.HemisphereLight(0x7d95c9, 0x6a4528, 0.55);
+scene.add(hemi);
 // Cool moonlight falling low through the north-west windows: the window
 // frames and muntins cast their shadows across the floors.
 const moon = new THREE.DirectionalLight(0xa8c0ff, 1.5);
@@ -118,10 +121,10 @@ const snowflakes = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0
 scene.add(snowflakes);
 
 // ---------- Game state ----------
-const PREP_TIME = 180; // seconds until the burglars arrive
+const PREP_TIME = LEVEL === 2 ? 150 : 180; // seconds until the burglars arrive
 const traps = createTrapManager(scene, house.colliders);
 let phase = 'title'; // title -> prep -> night -> won | lost
-const NIGHT_TIME = 120; // seconds until the police arrive
+const NIGHT_TIME = LEVEL === 2 ? 210 : 120; // level 1: until the police arrive; level 2: to get them in the pit
 const nav = createNav(house.colliders);
 const burglars = createBurglars(scene, nav, house.doors);
 let noise = 0;
@@ -147,9 +150,10 @@ addEventListener('keydown', e => {
   if (paused || (phase !== 'prep' && phase !== 'night')) return;
   const n = Number(e.key);
   if (n >= 1 && n <= TRAPS.length) select(TRAPS[n - 1].id);
-  if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') placeTrap();
+  if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') action();
   if (e.code === 'KeyQ' || e.code === 'Backspace') pickUpTrap();
   if (e.code === 'KeyF') whistle();
+  if (e.code === 'KeyR') toggleLamp();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -201,7 +205,8 @@ const touch = setupTouch({
   },
   onButton(act) {
     if (paused || (phase !== 'prep' && phase !== 'night')) return;
-    if (act === 'place') placeTrap();
+    if (act === 'place') action();
+    else if (act === 'lamp') toggleLamp();
     else if (act === 'pickup') pickUpTrap();
     else if (act === 'whistle') whistle();
     else if (act === 'cam') setCamMode(CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % 3]);
@@ -331,7 +336,7 @@ function updateTimer(dt) {
   $('timer-fill').style.width = `${(1 - timeLeft / total) * 100}%`;
   $('timer-panel').classList.toggle('hurry', secs <= 10);
   if (secs <= 10 && secs !== lastTick && secs > 0) { lastTick = secs; sfx.tick(); }
-  if (timeLeft <= 0) phase === 'prep' ? arrive() : end(true);
+  if (timeLeft <= 0) phase === 'prep' ? arrive() : LEVEL === 2 ? end(false, 'time') : end(true);
 }
 
 function start() {
@@ -344,7 +349,8 @@ function start() {
   $('hud').hidden = false;
   refreshTraps();
   setCamMode('top'); // the angled view from above is the default; V switches
-  banner('Fase 1', 'Zet je vallen!');
+  if (LEVEL === 2) $('goal-text').textContent = 'Zet je vallen in huis, in de kelder en in de tuin. Leg een ijsbaan voor de sneeuwkuil!';
+  banner(LEVEL === 2 ? 'Level 2' : 'Fase 1', 'Zet je vallen!');
 }
 
 function banner(small, big) {
@@ -366,14 +372,18 @@ function arrive() {
   $('keys-panel').classList.add('closed');
   $('phase-name').textContent = 'Fase 2 · Overleven';
   $('timer-label').textContent = 'Politie komt over';
-  $('goal-text').textContent = 'Blijf uit hun lichtkegel tot de politie er is. Zoek cadeautjes voor nieuwe vallen en lok ze erin!';
+  $('goal-text').textContent = LEVEL === 2
+    ? 'Lok Harry en Marv in de sneeuwkuil in de tuin. Fluit (F) om ze te lokken. Ontsnap met de zipline op het dak!'
+    : 'Blijf uit hun lichtkegel tot de politie er is. Zoek cadeautjes voor nieuwe vallen en lok ze erin!';
+  if (LEVEL === 2) $('timer-label').textContent = 'Tijd over';
   spawnGift(); spawnGift();
   setMusic('night');
-  banner('21:00', 'Daar zijn ze!');
+  banner('21:00', LEVEL === 2 ? 'Ze komen via de kelder!' : 'Daar zijn ze!');
 }
 
 const STAR = on => `<svg viewBox="0 0 24 24"><path d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6z" fill="${on ? '#f2a93b' : 'rgba(246,239,226,0.18)'}" stroke="${on ? '#7a4a10' : 'none'}" stroke-width="1"/></svg>`;
-function end(won) {
+const PIT_ICON = '<svg viewBox="0 0 40 40"><ellipse cx="20" cy="26" rx="16" ry="8" fill="#2a3442"/><ellipse cx="20" cy="26" rx="16" ry="8" fill="none" stroke="#f1f5fb" stroke-width="3"/><circle cx="20" cy="17" r="6" fill="#e9b894"/></svg>';
+function end(won, why) {
   phase = won ? 'won' : 'lost';
   keys.clear();
   document.exitPointerLock?.();
@@ -381,17 +391,19 @@ function end(won) {
   setTension(0);
   $('danger').style.opacity = 0;
   if (won) { sfx.siren(); setTimeout(sfx.win, 900); startPolice(); } else sfx.lose();
-  const stars = won ? 1 + (hits.length >= 2) + (hits.length >= 4) : hits.length >= 3 ? 1 : 0;
+  const stars = won ? 1 + (hits.length >= (LEVEL === 2 ? 4 : 2)) + (hits.length >= (LEVEL === 2 ? 6 : 4)) : hits.length >= 3 ? 1 : 0;
   $('stars').innerHTML = [0, 1, 2].map(i => STAR(i < stars)).join('');
-  $('end-title').textContent = won ? 'Gered!' : 'Gepakt!';
+  $('end-title').textContent = won ? (LEVEL === 2 ? 'Gevangen!' : 'Gered!') : why === 'time' ? 'Te laat!' : 'Gepakt!';
   $('end-sub').textContent = won
-    ? 'De politie is er. Harry en Marv worden afgevoerd.'
-    : 'Oei, de inbrekers hebben je te pakken. Probeer het nog eens!';
+    ? (LEVEL === 2 ? 'Harry en Marv zitten vast in de sneeuwkuil. De politie haalt ze er zo uit.' : 'De politie is er. Harry en Marv worden afgevoerd.')
+    : why === 'time' ? 'De boeven zijn ervandoor gegaan. Lok ze sneller in de sneeuwkuil!' : 'Oei, de inbrekers hebben je te pakken. Probeer het nog eens!';
   $('stat-time').textContent = fmt(Math.floor(nightTime));
   $('stat-hits').textContent = hits.length;
   $('stat-traps').textContent = TRAPS.reduce((s, t) => s + t.count - traps.stock[t.id], 0);
   $('summary').innerHTML = hits.length
-    ? hits.map(h => `<li>${ICONS[h.type]}<span>${h.who} trapte in: ${TRAPS.find(t => t.id === h.type).name.toLowerCase()}</span></li>`).join('')
+    ? hits.map(h => h.type === 'pit' ? `<li>${PIT_ICON}<span>${h.who} viel in de sneeuwkuil</span></li>`
+      : h.type === 'blind' ? `<li>${ICONS.blind}<span>${h.who} werd verblind door de zaklamp</span></li>`
+      : `<li>${ICONS[h.type]}<span>${h.who} trapte in: ${TRAPS.find(t => t.id === h.type).name.toLowerCase()}</span></li>`).join('')
     : '<li class="none">Niemand is in een val gelopen.</li>';
   // let the moment land before the results appear
   setTimeout(() => { $('hud').hidden = true; $('end').hidden = false; }, won ? 1600 : 1100);
@@ -443,6 +455,134 @@ function whistle() {
   pop(k.x, k.y + 1.9, k.z, '♪ FIEW-FIEUW!', 'small');
 }
 
+
+// ================= Level 2: the zipline, the flashlight, power cuts and the snow pit =================
+// Which floor is drawn: the one Kevin is on (in the basement the rest of the house is hidden).
+function viewFloor() {
+  if (phase === 'title') return 0;
+  const y = kevin.state.y;
+  return y < -FLOOR_Y * 0.4 ? 3 : y > FLOOR_Y * 1.4 ? 2 : y > FLOOR_Y * 0.4 ? 1 : 0;
+}
+const inHouse = (x, z) => x > 0 && x < 20 * S && z > 0 && z < 14 * S;
+function shown(f, x, z) {
+  const v = viewFloor();
+  if (v === 3) return f === 3;
+  if (f === 3) return false;
+  if (v >= 1) return true;
+  return f === 0 || (f === 1 && !inHouse(x, z)); // the treehouse is always in view
+}
+
+// Zipline: from the pole on the roof down to the treehouse.
+let zipRide = null;
+const zipHandle = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.03, 6, 14), new THREE.MeshStandardMaterial({ color: 0xd23b3b, roughness: 0.4 }));
+zipHandle.visible = false;
+scene.add(zipHandle);
+const nearZip = () => !!house.zip && kevin.state.floor === 2 && Math.hypot(kevin.state.x - house.zip.start.x, kevin.state.z - house.zip.start.z) < 1.5;
+function action() {
+  if (zipRide) return;
+  if (nearZip()) return startZip();
+  placeTrap();
+}
+function startZip() {
+  zipRide = { t: 0, dur: 2.3 };
+  sfx.zip();
+  noise = Math.max(noise, 40);
+  pop(kevin.state.x, kevin.state.y + 2, kevin.state.z, 'ZOEEEF!', 'small');
+}
+function updateZip(dt) {
+  if (!zipRide) return false;
+  const z = house.zip, k = kevin.state;
+  zipRide.t += dt;
+  const u = Math.min(1, zipRide.t / zipRide.dur);
+  const p = z.top.clone().lerp(z.end, u * (0.45 + 0.55 * u)); // speeds up on the way down
+  k.x = p.x; k.z = p.z; k.y = p.y - 1.65;
+  k.facing = Math.atan2(z.end.x - z.top.x, z.end.z - z.top.z);
+  zipHandle.visible = true;
+  zipHandle.position.copy(p);
+  zipHandle.rotation.y = k.facing;
+  if (u >= 1) {
+    zipRide = null;
+    zipHandle.visible = false;
+    Object.assign(k, { x: z.land.x, z: z.land.z, y: FLOOR_Y, floor: 1 });
+    toast('Veilig in de boomhut!', true);
+  }
+  return true;
+}
+
+// Flashlight (R): switch it on right in a burglar's face to blind him.
+let lampOn = false, blindCool = 0;
+const lamp = LEVEL === 2 ? new THREE.SpotLight(0xfff0c8, 0, 15, 0.45, 0.55, 1.1) : null;
+if (lamp) {
+  lamp.position.set(0, 1.05, 0.25);
+  lamp.target.position.set(0, 0.4, 4);
+  kevin.group.add(lamp, lamp.target);
+}
+const lampBeam = (b) => {
+  const k = kevin.state;
+  const d = Math.hypot(b.x - k.x, b.z - k.z);
+  if (b.floor !== k.floor || d > 9) return false;
+  let a = Math.atan2(b.x - k.x, b.z - k.z) - k.facing;
+  a = Math.atan2(Math.sin(a), Math.cos(a));
+  return Math.abs(a) < 0.5 && nav.sightClear(k.x, k.z, b.x, b.z, k.floor);
+};
+function toggleLamp() {
+  if (!lamp || paused || (phase !== 'prep' && phase !== 'night')) return;
+  lampOn = !lampOn;
+  sfx.click();
+  $('lamp-btn').classList.toggle('lit', lampOn);
+  if (!lampOn || phase !== 'night') return;
+  if (blindCool > 0) return;
+  for (const b of burglars.list) {
+    if (!b.body.visible || Math.hypot(b.x - kevin.state.x, b.z - kevin.state.z) > 7 || !lampBeam(b)) continue;
+    if (burglars.blind(b)) {
+      blindCool = 6;
+      hits.push({ who: b.name, type: 'blind' });
+      sfx.trap('torch');
+      pop(b.x, b.y + 2.2, b.z, 'FLITS!');
+      toast(`${b.name} is verblind!`, true);
+    }
+  }
+}
+
+// Power cuts: now and then all the lights go out. You only hear the burglars then.
+let outT = 30, dark = false, darkT = 0;
+function updateOutage(dt) {
+  if (LEVEL !== 2 || phase !== 'night') return;
+  if (!dark && (outT -= dt) <= 0) {
+    dark = true; darkT = 13;
+    document.body.classList.add('dark');
+    sfx.power(false);
+    banner('Stroomstoring!', 'Het licht valt uit');
+  } else if (dark && (darkT -= dt) <= 0) {
+    dark = false; outT = 28 + Math.random() * 14;
+    document.body.classList.remove('dark');
+    sfx.power(true);
+    toast('Het licht is weer aan.', true);
+  }
+}
+// footsteps in the dark, louder when they are close
+const stepT = new Map();
+function footsteps(dt) {
+  if (!dark) return;
+  for (const b of burglars.list) {
+    if (!b.body.visible || b.state === 'stunned' || b.state === 'pit' || b.state === 'look' || b.state === 'waiting') continue;
+    const t = (stepT.get(b) || 0) - dt;
+    if (t > 0) { stepT.set(b, t); continue; }
+    stepT.set(b, b.state === 'chase' ? 0.3 : 0.45);
+    const d = Math.hypot(b.x - kevin.state.x, b.z - kevin.state.z) + Math.abs(b.y - kevin.state.y);
+    if (d < 18) sfx.step(1 - d / 18);
+  }
+}
+function onPit(b) {
+  hits.push({ who: b.name, type: 'pit' });
+  sfx.trap('paint');
+  pop(b.x, 1.5, b.z, 'PLOF!');
+  shake = 0.35;
+  const left = burglars.list.filter(q => q.state !== 'pit').length;
+  toast(left ? `${b.name} zit in de sneeuwkuil! Nog één...` : 'Allebei in de kuil!', true);
+  if (!left) setTimeout(() => phase === 'night' && end(true), 900);
+}
+
 const NOISE_WORDS = [[25, 'stil'], [60, 'hoorbaar'], [101, 'luid!']];
 function updateNight(dt, t, input) {
   if (phase !== 'night') return;
@@ -462,6 +602,10 @@ function updateNight(dt, t, input) {
     noise,
     whistle: whistled,
     traps,
+    pit: house.pit,
+    onPit,
+    dark,
+    lamp: lampOn,
     onTrap(b, p) {
       traps.consume(p);
       hits.push({ who: b.name, type: p.type });
@@ -474,9 +618,12 @@ function updateNight(dt, t, input) {
     onCatch() { if (phase === 'night') end(false); },
     shadowsDirty,
   });
-  // someone upstairs is not drawn floating above the hall while Kevin is downstairs
+  // only burglars on the floor that is drawn; in the dark only close by or in the flashlight
+  if (blindCool > 0) blindCool -= dt;
+  footsteps(dt);
   for (const b of burglars.list) {
-    b.g.visible = house.upper.visible || b.y < FLOOR_Y * 0.4;
+    b.hiddenInDark = dark && b.state !== 'pit' && Math.hypot(b.x - kevin.state.x, b.z - kevin.state.z) > 3 && !(lampOn && lampBeam(b));
+    b.g.visible = shown(b.floor, b.x, b.z) && !b.hiddenInDark;
     if (!b.g.visible) b.cone.visible = false;
   }
   // Danger: how close is a burglar who is after Kevin?
@@ -511,7 +658,7 @@ function spawnGift() {
   const glow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.35, depthWrite: false }));
   glow.rotation.x = -Math.PI / 2; glow.position.y = 0.03;
   g.add(box, rib1, rib2, glow);
-  g.position.set(p.x, p.floor * FLOOR_Y, p.z);
+  g.position.set(p.x, floorY(p.floor), p.z);
   scene.add(g);
   gifts.push({ x: p.x, z: p.z, floor: p.floor, mesh: g, box: [box, rib1, rib2] });
 }
@@ -520,7 +667,7 @@ function updateGifts(dt, t) {
   if ((giftTimer += dt) > 12) { giftTimer = 0; spawnGift(); }
   for (const g of [...gifts]) {
     g.box.forEach(m => { m.rotation.y += dt * 1.5; m.position.y = 0.3 + Math.sin(t * 3 + g.x) * 0.06; });
-    g.mesh.visible = house.upper.visible || g.floor === 0;
+    g.mesh.visible = shown(g.floor, g.x, g.z);
     if (g.floor === kevin.state.floor && Math.hypot(g.x - kevin.state.x, g.z - kevin.state.z) < 0.7) {
       scene.remove(g.mesh);
       gifts.splice(gifts.indexOf(g), 1);
@@ -529,7 +676,7 @@ function updateGifts(dt, t) {
       selected = type;
       refreshTraps();
       sfx.pickup(); sfx.place();
-      pop(g.x, 1, g.z, '+1', 'small');
+      pop(g.x, floorY(g.floor) + 1, g.z, '+1', 'small');
       toast(`Cadeautje! Nieuwe val: ${TRAPS.find(d => d.id === type).name.toLowerCase()}`, true);
     }
   }
@@ -576,6 +723,26 @@ function updatePolice(dt, t) {
   u.blue.intensity = on ? 0 : 12;
 }
 
+// The start screen: pick a level (it reloads the page with ?level=...).
+for (const a of document.querySelectorAll('.levels a')) {
+  a.classList.toggle('on', Number(a.dataset.level) === LEVEL);
+  const q = new URLSearchParams(location.search);
+  q.set('level', a.dataset.level);
+  a.href = '?' + q;
+}
+if (LEVEL === 2) {
+  document.title = "Kevin's huis – Level 2";
+  document.querySelector('#start .kicker').textContent = 'Level 2';
+  document.querySelector('#start h1').textContent = 'Kelder, tuin en boomhut';
+  document.querySelector('#start .lead').textContent = 'Harry en Marv zijn terug, en nu komen ze via de kelder. Lok ze naar buiten, de achtertuin in, en laat ze in de sneeuwkuil bij de boomhut vallen!';
+  const how = document.querySelectorAll('#start .how li');
+  how[0].querySelector('span').textContent = '2,5 minuut voor je vallen. Nieuw: de ijsbaan voor in de tuin.';
+  how[1].querySelector('b').textContent = 'Lokken';
+  how[1].querySelector('span').textContent = 'Fluit (F) om ze te lokken. Valt de stroom uit, dan hoor je ze alleen. Je zaklamp (R) verblindt ze.';
+  how[2].querySelector('b').textContent = 'Winnen';
+  how[2].querySelector('span').textContent = 'Krijg ze allebei in de kuil. Vlucht via de zolderladder het dak op en zoef met de zipline naar de boomhut.';
+}
+$('last-trap-key').textContent = TRAPS.length;
 $('start-btn').addEventListener('click', start);
 tap($('ready-btn'), () => phase === 'prep' && arrive());
 $('again-btn').addEventListener('click', () => location.reload());
@@ -649,7 +816,7 @@ function updateLabels(ok) {
     el.classList.toggle('hot', !!def.spots?.includes(s.id) && !taken && traps.stock[selected] > 0);
     el.classList.toggle('taken', taken);
     el.querySelector('span').textContent = taken ? 'bezet' : s.fits;
-    el.hidden = s.floor !== (house.upper.visible ? 1 : 0); // only the labels of the floor you are looking at
+    el.hidden = s.floor !== viewFloor(); // only the labels of the floor you are looking at
     toScreen(s.x, s.y + 2.7, s.z, el);
   });
   const pe = $('press-e');
@@ -660,10 +827,15 @@ function updateLabels(ok) {
 // ---------- Cutaway walls ----------
 // Walls between the camera and Kevin sink down so you can always see him.
 const LOW = 0.35;
+let lastView = -1;
 function updateWalls(dt) {
   const { x, z, floor } = kevin.state;
-  // The first floor is only drawn when Kevin is up there (or high on the stairs).
-  house.upper.visible = phase !== 'title' && kevin.state.y > FLOOR_Y * 0.4;
+  // Only the floor Kevin is on is drawn (the first floor also while he is on the roof).
+  const v = viewFloor();
+  if (v !== lastView) { lastView = v; shadowDirty = true; }
+  house.upper.visible = phase !== 'title' && (v === 1 || v === 2);
+  if (house.roof) house.roof.visible = v === 2;
+  if (house.cellar) { house.cellar.visible = v === 3; house.root.visible = v !== 3; snowflakes.visible = v !== 3; }
   for (const w of house.walls) {
     const inFront = w.floor === floor && (w.alongX ? w.fixed > z + 0.3 : w.fixed > x + 0.3);
     // on the title screen the whole house is a dollhouse with low walls
@@ -679,55 +851,81 @@ function updateWalls(dt) {
 
 // ---------- Minimap ----------
 const mm = $('minimap').getContext('2d');
-const MS = 22 / S; // pixels per metre on the 440 x 308 canvas (the house is S x the floor plan)
-const TRAP_COLORS = { cars: '#d23b3b', balls: '#2f8fd8', ice: '#bfe6ff', torch: '#ff8a2a', paint: '#f6efe2' };
+// The minimap shows the house (and in level 2 also the garden) on a 440 x 308 canvas.
+const MM = LEVEL === 2 ? { px: 10.4, x0: -1, x1: 21, z0: -15, z1: 14 } : { px: 22, x0: 0, x1: 20, z0: 0, z1: 14 };
+MM.ox = (440 - (MM.x1 - MM.x0) * MM.px) / 2 - MM.x0 * MM.px;
+MM.oz = (308 - (MM.z1 - MM.z0) * MM.px) / 2 - MM.z0 * MM.px;
+const mx = x => MM.ox + x / S * MM.px, mz = z => MM.oz + z / S * MM.px, ms = d => d / S * MM.px;
+const TRAP_COLORS = { cars: '#d23b3b', balls: '#2f8fd8', ice: '#bfe6ff', torch: '#ff8a2a', paint: '#f6efe2', slide: '#9fe0ff' };
 function drawMinimap(t) {
   if ($('hud').hidden) return;
   mm.clearRect(0, 0, 440, 308);
-  mm.fillStyle = 'rgba(160, 110, 70, 0.35)';
-  mm.fillRect(0, 0, 440, 308);
   const kf = kevin.state.floor;
+  if (LEVEL === 2 && kf === 0) { // the snowy garden and the pit
+    mm.fillStyle = 'rgba(220, 230, 245, 0.25)';
+    mm.fillRect(mx(-1 * S), mz(-15 * S), ms(22 * S), ms(15 * S));
+    mm.fillStyle = '#2a3442';
+    mm.beginPath(); mm.arc(mx(house.pit.x), mz(house.pit.z), ms(house.pit.r), 0, 7); mm.fill();
+    mm.strokeStyle = '#f1f5fb'; mm.lineWidth = 2; mm.stroke();
+  }
+  if (LEVEL === 2 && kf === 1) { // the treehouse
+    mm.fillStyle = 'rgba(160, 110, 70, 0.5)';
+    mm.fillRect(mx(1.5 * S), mz(-11.5 * S), ms(3 * S), ms(3 * S));
+  }
+  mm.fillStyle = 'rgba(160, 110, 70, 0.35)';
+  if (kf === 3) mm.fillRect(mx(12 * S), mz(5 * S), ms(8 * S), ms(9 * S));
+  else mm.fillRect(mx(0), mz(0), ms(20 * S), ms(14 * S));
   const room = roomAt(kevin.state.x, kevin.state.z, kf);
   if (room) {
     mm.fillStyle = 'rgba(242, 169, 59, 0.25)';
-    mm.fillRect(room.x0 * 22, room.z0 * 22, (room.x1 - room.x0) * 22, (room.z1 - room.z0) * 22);
+    mm.fillRect(mx(room.x0 * S), mz(room.z0 * S), ms((room.x1 - room.x0) * S), ms((room.z1 - room.z0) * S));
   }
   for (const w of house.walls) {
     if (w.floor !== kf) continue;
     mm.strokeStyle = w.door ? (w.mesh.visible ? '#8c4a2a' : '#ff5050') : '#f6efe2';
-    mm.lineWidth = w.door ? 6 : 4;
+    mm.lineWidth = w.door ? 6 : MM.px > 15 ? 4 : 3;
     mm.beginPath();
-    if (w.alongX) { mm.moveTo(w.min * MS, w.fixed * MS); mm.lineTo(w.max * MS, w.fixed * MS); }
-    else { mm.moveTo(w.fixed * MS, w.min * MS); mm.lineTo(w.fixed * MS, w.max * MS); }
+    if (w.alongX) { mm.moveTo(mx(w.min), mz(w.fixed)); mm.lineTo(mx(w.max), mz(w.fixed)); }
+    else { mm.moveTo(mx(w.fixed), mz(w.min)); mm.lineTo(mx(w.fixed), mz(w.max)); }
     mm.stroke();
   }
-  // the staircase
-  mm.fillStyle = 'rgba(246, 239, 226, 0.25)';
-  mm.fillRect(10.6 * 22, 7.03 * 22, 1.2 * 22, 5.6 * 22);
+  // stairs and ladders on this floor
+  mm.fillStyle = 'rgba(246, 239, 226, 0.3)';
+  for (const r of RAMPS) {
+    if (r.from !== kf && r.to !== kf) continue;
+    const a0 = Math.min(r.lo, r.hi), a1 = Math.max(r.lo, r.hi);
+    if (r.axis === 'z') mm.fillRect(mx(r.c0), mz(a0), ms(r.c1 - r.c0), ms(a1 - a0));
+    else mm.fillRect(mx(a0), mz(r.c0), ms(a1 - a0), ms(r.c1 - r.c0));
+  }
+  if (house.zip && kf === 2) { // the zipline pole
+    mm.fillStyle = '#d23b3b';
+    mm.beginPath(); mm.arc(mx(house.zip.start.x), mz(house.zip.start.z), 6, 0, 7); mm.fill();
+  }
+  const dot = MM.px > 15 ? 7 : 5;
   for (const p of traps.placed) {
     if (p.floor !== kf) continue;
     mm.fillStyle = TRAP_COLORS[p.type];
-    mm.beginPath(); mm.arc(p.x * MS, p.z * MS, 7, 0, 7); mm.fill();
+    mm.beginPath(); mm.arc(mx(p.x), mz(p.z), dot, 0, 7); mm.fill();
   }
   for (const g of gifts) {
     if (g.floor !== kf) continue;
     mm.fillStyle = '#ffd34d';
-    mm.fillRect(g.x * MS - 6, g.z * MS - 6, 12, 12);
+    mm.fillRect(mx(g.x) - dot + 1, mz(g.z) - dot + 1, dot * 2 - 2, dot * 2 - 2);
   }
   if (phase === 'night') {
     for (const b of burglars.list) {
-      if (!b.body.visible) continue;
-      mm.globalAlpha = b.floor === kf ? 1 : 0.35; // a burglar on the other floor
-      const x = Math.min(436, Math.max(4, b.x * MS)), z = Math.min(304, Math.max(4, b.z * MS));
+      if (!b.body.visible || b.hiddenInDark) continue; // in the dark you only hear them
+      mm.globalAlpha = b.floor === kf ? 1 : 0.35; // a burglar on another floor
+      const x = Math.min(436, Math.max(4, mx(b.x))), z = Math.min(304, Math.max(4, mz(b.z)));
       // view cone, same shape as on the floor
-      if (b.cone.visible) {
+      if (b.cone.visible && b.floor === kf) {
         const c = b.cone.geometry.attributes.position.array;
         mm.fillStyle = b.state === 'chase' ? 'rgba(255, 60, 60, 0.35)' : 'rgba(255, 243, 176, 0.25)';
-        mm.beginPath(); mm.moveTo(c[0] * MS, c[2] * MS);
-        for (let i = 3; i < c.length; i += 3) mm.lineTo(c[i] * MS, c[i + 2] * MS);
+        mm.beginPath(); mm.moveTo(mx(c[0]), mz(c[2]));
+        for (let i = 3; i < c.length; i += 3) mm.lineTo(mx(c[i]), mz(c[i + 2]));
         mm.closePath(); mm.fill();
       }
-      mm.fillStyle = b.state === 'stunned' ? '#5cff8a' : '#ff4040';
+      mm.fillStyle = b.state === 'stunned' || b.state === 'pit' ? '#5cff8a' : '#ff4040';
       mm.beginPath(); mm.arc(x, z, 10, 0, 7); mm.fill();
       mm.fillStyle = '#111'; mm.font = '900 13px Nunito, sans-serif'; mm.textAlign = 'center'; mm.textBaseline = 'middle';
       mm.fillText(b.name[0], x, z + 1);
@@ -737,7 +935,7 @@ function drawMinimap(t) {
   // Kevin as an arrow
   const k = kevin.state;
   mm.save();
-  mm.translate(k.x * MS, k.z * MS);
+  mm.translate(mx(k.x), mz(k.z));
   mm.rotate(-k.facing + Math.PI);
   mm.fillStyle = '#ffd34d';
   mm.strokeStyle = '#7a1d10'; mm.lineWidth = 2;
@@ -780,14 +978,17 @@ function frame() {
   const t = clock.elapsedTime;
 
   const playing = phase === 'prep' || phase === 'night';
-  const input = playing && !paused ? readInput(dt) : { turn: 0, move: 0 };
+  const riding = updateZip(dt);
+  const input = playing && !paused && !riding ? readInput(dt) : { turn: 0, move: 0 };
   kevin.update(dt, input, house.colliders);
+  updateOutage(dt);
   updateNight(dt, t, input);
   updateRoom();
   updateTimer(dt);
   updatePolice(dt, t);
   updateGifts(dt, t);
-  const hint = traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep' || phase === 'night', kevin.state.y, kevin.state.floor, house.upper.visible);
+  let hint = traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep' || phase === 'night', kevin.state.y, kevin.state.floor, shown);
+  if (playing && nearZip()) hint = { text: `Je staat bij de zipline! ${touch.active ? 'Tik op Zet val' : 'Druk op E'} om naar de boomhut te zoeven.`, ok: true };
   if (hint.text !== lastHint) { lastHint = hint.text; $('trap-howto').textContent = hint.text; $('trap-howto').classList.toggle('ok', hint.ok); }
   updateWalls(rawDt);
 
@@ -827,9 +1028,15 @@ function frame() {
   updateLabels(hint.ok);
   drawMinimap(t);
 
+  // power cut: every lamp goes out (fires keep burning); the basement has no moonlight
+  const vf = viewFloor();
   for (const l of house.lights) {
-    l.light.intensity = l.flicker ? l.base * (0.8 + 0.2 * Math.sin(t * 13) * Math.sin(t * 7.3)) : l.base;
+    const k = dark && !l.flicker ? 0.02 : 1;
+    l.light.intensity = k * (l.flicker ? l.base * (0.8 + 0.2 * Math.sin(t * 13) * Math.sin(t * 7.3)) : l.base);
   }
+  hemi.intensity = dark ? 0.1 : vf === 3 ? 0.3 : 0.55;
+  moon.intensity = dark ? 0.3 : vf === 3 ? 0.15 : 1.5;
+  if (lamp) lamp.intensity = lampOn ? (dark ? 60 : 30) : 0;
   for (const b of house.twinkles) {
     b.m.color.copy(b.color).multiplyScalar(0.55 + 0.45 * (Math.sin(t * 2.2 + b.phase) > 0 ? 1 : 0.3));
   }

@@ -204,3 +204,11 @@ body.touch .slot { width: 58px; height: 58px; }
 .credit { margin: 18px 0 0; font: 700 15px Nunito, sans-serif; color: var(--amber); letter-spacing: 0.02em; }
 
 .tb.cool { opacity: 0.4; }
+
+/* level choice on the start screen */
+.levels { display: flex; gap: 8px; justify-content: center; margin: 0 0 14px; }
+.levels a { padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(246, 239, 226, 0.25); color: var(--ivory); text-decoration: none; font: 800 14px Nunito, sans-serif; opacity: 0.75; }
+.levels a.on { background: #f2a93b; color: #2a1406; border-color: #f2a93b; opacity: 1; }
+body:not(.level2) .level2-only { display: none !important; }
+.tb.lit { background: #f2c14e; color: #2a1406; }
+body.dark #scene { filter: saturate(0.7); }

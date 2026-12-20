@@ -1,6 +1,7 @@
 // Traps from the film: what they are, how they look, and where they may go.
 import * as THREE from 'three';
-import { roomAt, S, FLOOR_Y, STAIRS, onStairs } from './house.js?v=20261220143840';
+import { LEVEL } from './level.js?v=20261220145550';
+import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261220145550';
 // what to tell the player: a key on a keyboard, a button on a tablet
 const PRESS = () => (document.body.classList.contains('touch') ? 'Tik op Zet val' : 'Druk op E');
 
@@ -10,7 +11,12 @@ export const SPOTS = [
   { id: 'back', name: 'de achterdeur', label: 'Achterdeur', fits: 'ijs of brander', x: 16.6 * S, z: 0.65, floor: 0 },
   { id: 'stairs', name: 'boven aan de trap', label: 'Boven aan de trap', fits: 'verfblikken', x: 11.2 * S, z: 6.55 * S, floor: 1 },
 ];
-for (const s of SPOTS) s.y = s.floor * FLOOR_Y;
+if (LEVEL === 2) {
+  // level 2: they come in through the cellar door, so no front door spot
+  SPOTS.splice(0, 1);
+  SPOTS.push({ id: 'cellar', name: 'de kelderdeur', label: 'Kelderdeur', fits: 'ijs of brander', x: 19.35 * S, z: 7.2 * S, floor: 3 });
+}
+for (const s of SPOTS) s.y = floorY(s.floor);
 
 export const TRAPS = [
   { id: 'cars', name: 'Speelgoedautootjes', count: 4, tip: 'Overal op de vloer. Goed in de hal of bij een deur.' },
@@ -19,6 +25,10 @@ export const TRAPS = [
   { id: 'torch', name: 'Brander op de deurklink', count: 1, tip: 'Alleen bij de voordeur of achterdeur.', spots: ['front', 'back'] },
   { id: 'paint', name: 'Verfblikken', count: 1, tip: 'Alleen boven aan de trap, op de eerste verdieping.', spots: ['stairs'] },
 ];
+if (LEVEL === 2) {
+  for (const t of TRAPS) if (t.spots?.includes('front')) { t.spots = ['back', 'cellar']; t.tip = 'Alleen bij de kelderdeur of de achterdeur.'; }
+  TRAPS.push({ id: 'slide', name: 'IJsbaan', count: 2, tip: 'Alleen in de tuin. Ze glijden een eind door: leg hem voor de sneeuwkuil!', area: 'garden' });
+}
 
 // Small inline SVG icons for the trap bar.
 export const ICONS = {
@@ -26,6 +36,8 @@ export const ICONS = {
   balls: '<svg viewBox="0 0 40 40"><rect x="17" y="5" width="6" height="5" fill="#d9b25a"/><circle cx="20" cy="23" r="13" fill="#2f8fd8"/><circle cx="15" cy="18" r="4" fill="#bfe3ff"/></svg>',
   ice: '<svg viewBox="0 0 40 40"><ellipse cx="20" cy="24" rx="16" ry="9" fill="#bfe6ff"/><path d="M10 22l8-3M22 27l7-4" stroke="#fff" stroke-width="2"/></svg>',
   torch: '<svg viewBox="0 0 40 40"><rect x="7" y="16" width="10" height="18" rx="3" fill="#2f6fb3"/><rect x="15" y="19" width="10" height="4" fill="#888"/><path d="M25 21c6-6 10 0 12 0c-2 3-6 6-12 0z" fill="#ff8a2a"/></svg>',
+  slide: '<svg viewBox="0 0 40 40"><path d="M4 30 Q20 18 36 10" stroke="#bfe6ff" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M8 28 Q20 20 32 13" stroke="#fff" stroke-width="2" fill="none"/></svg>',
+  blind: '<svg viewBox="0 0 40 40"><rect x="5" y="16" width="16" height="9" rx="2" fill="#3a3f47"/><path d="M21 14l6-4v20l-6-4z" fill="#5a606a"/><path d="M27 12l10-6v28l-10-6z" fill="#ffe27a" opacity="0.8"/></svg>',
   paint: '<svg viewBox="0 0 40 40"><path d="M14 2v12M28 2v16" stroke="#e8e0cc" stroke-width="2"/><rect x="8" y="14" width="12" height="13" rx="2" fill="#f6efe2"/><rect x="22" y="18" width="12" height="13" rx="2" fill="#2f6fb3"/></svg>',
 };
 
@@ -75,6 +87,11 @@ function buildMesh(type, x, z, seed) {
     glow.position.set(0, 1.0, 0.2);
     g.add(glow);
     g.userData.glow = glow;
+  } else if (type === 'slide') {
+    const ice = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 2.2), std(0xcfefff, { transparent: true, opacity: 0.8, roughness: 0.03, metalness: 0.3 }));
+    ice.rotation.x = -Math.PI / 2;
+    ice.position.y = 0.03;
+    g.add(ice);
   } else if (type === 'paint') {
     [[-0.25, 0xf6efe2, 1.5], [0.25, 0x2f6fb3, 1.9]].forEach(([dx, c, y]) => {
       const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 3.2 - y, 6), std(0xe8e0cc));
@@ -118,7 +135,7 @@ export function createTrapManager(scene, colliders) {
   function target(typeId, kx, kz, facing, f = 0) {
     const def = TRAPS.find(t => t.id === typeId);
     if (stock[typeId] <= 0) return { ok: false, why: `Je hebt geen ${def.name.toLowerCase()} meer.` };
-    if (onStairs(kx, kz)) return { ok: false, why: 'Niet op de trap zelf: zoek een plek op de vloer.', hidden: true };
+    if (onStairs(kx, kz, f)) return { ok: false, why: 'Niet op de trap zelf: zoek een plek op de vloer.', hidden: true };
     if (def.spots) {
       const near = SPOTS.filter(s => def.spots.includes(s.id)).map(s => ({ s, d: s.floor === f ? Math.hypot(s.x - kx, s.z - kz) : 99 })).sort((a, b) => a.d - b.d)[0];
       if (near.d > 1.4) return { ok: false, x: kx, z: kz, why: def.tip, hidden: true };
@@ -126,7 +143,9 @@ export function createTrapManager(scene, colliders) {
       return { ok: true, x: near.s.x, z: near.s.z, spot: near.s.id };
     }
     const x = kx + Math.sin(facing) * 0.85, z = kz + Math.cos(facing) * 0.85;
-    if (!roomAt(x, z, f) || onStairs(x, z) || nearCollider(x, z, 0.2, f)) return { ok: false, x, z, why: 'Hier past het niet.' };
+    const room = roomAt(x, z, f);
+    if (def.area && room?.id !== def.area) return { ok: false, x, z, why: def.tip };
+    if (!room || onStairs(x, z, f) || nearCollider(x, z, 0.2, f)) return { ok: false, x, z, why: 'Hier past het niet.' };
     if (f === 1 && x > STAIRS.x0 - 0.3 && z > STAIRS.zTop - 0.2 && z < STAIRS.zBot + 0.8) return { ok: false, x, z, why: 'Hier past het niet.' }; // the stairwell
     if (placed.some(p => p.floor === f && Math.hypot(p.x - x, p.z - z) < 0.9)) return { ok: false, x, z, why: 'Daar ligt al een val.' };
     if (SPOTS.some(s => s.floor === f && Math.hypot(s.x - x, s.z - z) < 0.8)) return { ok: false, x, z, why: 'Bewaar deze plek voor een speciale val.' };
@@ -142,7 +161,7 @@ export function createTrapManager(scene, colliders) {
 
   function add(p) {
     p.floor = p.floor || 0;
-    p.y = p.floor * FLOOR_Y;
+    p.y = floorY(p.floor);
     p.mesh = buildMesh(p.type, p.x, p.z, seed++);
     p.mesh.position.y = p.y;
     scene.add(p.mesh);
@@ -185,32 +204,33 @@ export function createTrapManager(scene, colliders) {
 
   // Updates the 3D hints and returns what the player should do now.
   // ky / kf: Kevin's height and floor; upVisible: is the first floor drawn?
-  function update(t, selected, kx, kz, facing, active, ky = 0, kf = 0, upVisible = true) {
+  // shown(floor, x, z): is that floor drawn right now?
+  function update(t, selected, kx, kz, facing, active, ky = 0, kf = 0, shown = () => true) {
     const def = TRAPS.find(d => d.id === selected);
-    for (const p of placed) p.mesh.visible = upVisible || p.floor === 0;
+    for (const p of placed) p.mesh.visible = shown(p.floor, p.x, p.z);
     const free = active && def?.spots ? spotRings.filter(r => def.spots.includes(r.spot.id) && !spotTaken(r.spot.id)) : [];
     for (const r of spotRings) {
       const relevant = free.includes(r);
-      r.mesh.visible = active && (upVisible || r.spot.floor === 0);
+      r.mesh.visible = active && r.spot.floor === kf;
       r.mesh.material.color.set(spotTaken(r.spot.id) ? 0x5cff8a : relevant ? 0xf2a93b : 0xf6efe2);
       r.mesh.material.opacity = relevant ? 0.55 + 0.4 * Math.sin(t * 5) : 0.3;
-      r.beam.visible = relevant && (upVisible || r.spot.floor === 0);
+      r.beam.visible = relevant && r.spot.floor === kf;
       r.beam.material.opacity = 0.12 + 0.08 * Math.sin(t * 5);
     }
     const g = active ? target(selected, kx, kz, facing, kf) : { hidden: true };
     ghost.visible = !g.hidden && g.x !== undefined;
     if (ghost.visible) {
-      ghost.position.set(g.x, (g.spot ? kf * FLOOR_Y : ky) + 0.03, g.z);
+      ghost.position.set(g.x, (g.spot ? floorY(kf) : ky) + 0.03, g.z);
       ghost.material.color.set(g.ok ? 0x5cff8a : 0xff5050);
     }
     // Point the arrow at the nearest free spot when Kevin is not there yet.
     // (a spot on the other floor counts as far away: the arrow then points to the stairs)
     const near = free.map(r => ({ r, d: r.spot.floor === kf ? Math.hypot(r.spot.x - kx, r.spot.z - kz) : 50 })).sort((a, b) => a.d - b.d)[0];
     const otherFloor = !!near && near.r.spot.floor !== kf;
-    arrow.visible = !!near && near.d > 1.4 && !onStairs(kx, kz);
+    arrow.visible = !!near && near.d > 1.4 && !onStairs(kx, kz, kf);
     if (arrow.visible) {
-      const tx = otherFloor ? STAIRS.x : near.r.spot.x;
-      const tz = otherFloor ? (kf === 0 ? STAIRS.zBot + 0.5 : STAIRS.zTop - 0.5) : near.r.spot.z;
+      const way = otherFloor ? wayTo(kf, near.r.spot.floor) : near.r.spot;
+      const tx = way.x, tz = way.z;
       const ang = Math.atan2(tx - kx, tz - kz);
       arrow.position.set(kx + Math.sin(ang) * 1.1, ky + 0.04 + Math.abs(Math.sin(t * 4)) * 0.03, kz + Math.cos(ang) * 1.1);
       arrow.rotation.y = ang;
@@ -225,11 +245,11 @@ export function createTrapManager(scene, colliders) {
 
     // Step-by-step instruction for the panel.
     if (!active || !def) return { text: '', ok: false };
-    if (stock[selected] <= 0) return { text: 'Deze val is op. Kies een andere val met 1 t/m 5.', ok: false };
+    if (stock[selected] <= 0) return { text: `Deze val is op. Kies een andere val met 1 t/m ${TRAPS.length}.`, ok: false };
     if (def.spots) {
       if (!free.length) return { text: 'Alle plekken voor deze val zijn al bezet. Kies een andere val.', ok: false };
       const names = free.map(r => r.spot.name).join(' of ');
-      if (otherFloor) return { text: `Loop naar ${names}: ga de trap ${kf === 0 ? 'op' : 'af'}. Volg de gele pijl.`, ok: false };
+      if (otherFloor) return { text: `Loop naar ${names}: ga de trap ${floorY(near.r.spot.floor) > floorY(kf) ? 'op' : 'af'}. Volg de gele pijl.`, ok: false };
       if (near.d > 1.4) return { text: `Loop naar ${names}. Volg de gele pijl naar de lichtbundel.`, ok: false };
       return g.ok ? { text: `Je staat bij ${near.r.spot.name}. ${PRESS()} om de val te zetten!`, ok: true } : { text: g.why, ok: false };
     }

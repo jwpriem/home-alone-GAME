@@ -149,7 +149,7 @@ export function createBurglars(scene, nav, doors) {
       } else {
         // Look and listen for Kevin.
         if (canSee(b, k)) {
-          if (b.state !== 'chase') say(b, pick(b.lines), 1.8);
+          if (b.state !== 'chase') { say(b, pick(b.lines), 1.8); ctx.onSpot?.(b); }
           b.state = 'chase';
           b.lastSeen = { x: k.x, z: k.z };
           b.memory = 3;

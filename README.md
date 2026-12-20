@@ -15,13 +15,14 @@ python3 -m http.server 8000
 - Shift: run
 - Mouse wheel: zoom
 - 1-5: choose a trap, E or space: place it, Q: pick it up again
+- Esc or P: pause, M: sound on/off, H: show or hide controls
 
 ## Plan
 
 1. The house and Kevin (done): isometric 3D house, walk around, explore all rooms.
 2. Preparation (done): a 3 minute countdown, place traps from the film (toy cars, ornaments, ice, blowtorch, paint cans).
 3. The burglars arrive (done): Harry and Marv break in, search the house, chase Kevin when they see or hear him, fall for traps. Survive 2 minutes until the police arrive.
-4. Atmosphere and polish: sound, start and end screens.
+4. Atmosphere and polish (done): generated music and sound effects, title screen, minimap, phase banners, comic pop-ups, danger vignette, pause menu, star rating, police at the end.
 
 ## Structure
 
@@ -32,6 +33,7 @@ python3 -m http.server 8000
 - `src/traps.js`: trap types, models, placement rules and pick-up
 - `src/burglars.js`: Harry and Marv, their behaviour and trap reactions
 - `src/nav.js`: grid pathfinding (A*) and line of sight for the burglars
+- `src/audio.js`: music and sound effects made with Web Audio (no sound files)
 - `src/textures.js`: procedural textures (no image files needed)
 - `vendor/three.module.min.js`: Three.js r170 (MIT, see `vendor/THREE-LICENSE`)
 

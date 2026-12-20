@@ -4,6 +4,7 @@ import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js';
 import { createNav } from './nav.js';
 import { createBurglars } from './burglars.js';
 import { createKevin } from './kevin.js';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio } from './audio.js';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -19,7 +20,6 @@ scene.background = new THREE.Color(0x0d1a2e);
 
 let viewSize = 13; // world units visible vertically
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-const CAM_OFFSET = new THREE.Vector3(14, 17, 14);
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -71,6 +71,10 @@ const nav = createNav(house.colliders);
 const burglars = createBurglars(scene, nav, house.doors);
 let noise = 0;
 const hits = [];
+let paused = false;
+let nightTime = 0; // seconds survived
+let shake = 0;
+let lastTick = -1;
 let timeLeft = PREP_TIME;
 let selected = TRAPS[0].id;
 
@@ -81,7 +85,10 @@ addEventListener('keydown', e => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
   if (phase === 'title' && (e.code === 'Space' || e.code === 'Enter')) return start();
-  if (phase !== 'prep') return;
+  if (e.code === 'KeyM') return setMute(toggleMute());
+  if ((e.code === 'Escape' || e.code === 'KeyP') && (phase === 'prep' || phase === 'night')) return setPaused(!paused);
+  if (e.code === 'KeyH') return $('keys-panel').classList.toggle('closed');
+  if (paused || phase !== 'prep') return;
   const n = Number(e.key);
   if (n >= 1 && n <= TRAPS.length) select(TRAPS[n - 1].id);
   if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') placeTrap();
@@ -90,6 +97,8 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 addEventListener('wheel', e => {
+  if (phase === 'title') return;
+  zoomed = true;
   viewSize = THREE.MathUtils.clamp(viewSize + Math.sign(e.deltaY) * 1.2, 8, 24);
   resize();
 }, { passive: true });
@@ -125,6 +134,7 @@ function toast(text, good = false) {
 }
 
 function select(id) {
+  if (selected !== id) sfx.click();
   selected = id;
   refreshTraps();
 }
@@ -139,13 +149,17 @@ function refreshTraps() {
   const def = TRAPS.find(t => t.id === selected);
   $('trap-name').textContent = def.name;
   $('trap-tip').textContent = def.tip;
+  $('trap-icon').innerHTML = ICONS[def.id];
   const total = TRAPS.reduce((s, t) => s + t.count, 0);
   $('trap-progress').textContent = `${traps.placed.length} van ${total} vallen gezet`;
+  $('trap-fill').style.width = `${traps.placed.length / total * 100}%`;
 }
 
 function placeTrap() {
   const r = traps.place(selected, kevin.state.x, kevin.state.z, kevin.state.facing);
-  if (!r.ok) return toast(r.why);
+  if (!r.ok) { sfx.nope(); return toast(r.why); }
+  sfx.place();
+  pop(r.x, 0.5, r.z, 'Klaar!', 'small');
   toast(`${TRAPS.find(t => t.id === selected).name} geplaatst!`, true);
   // jump to the next trap that is still in stock
   if (traps.stock[selected] === 0) {
@@ -157,7 +171,8 @@ function placeTrap() {
 
 function pickUpTrap() {
   const p = traps.pickUp(kevin.state.x, kevin.state.z);
-  if (!p) return toast('Er ligt geen val dichtbij om op te pakken.');
+  if (!p) { sfx.nope(); return toast('Er ligt geen val dichtbij om op te pakken.'); }
+  sfx.pickup();
   selected = p.type;
   toast(`${TRAPS.find(t => t.id === p.type).name} opgepakt.`, true);
   refreshTraps();
@@ -174,50 +189,114 @@ const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.f
 function updateTimer(dt) {
   if (phase !== 'prep' && phase !== 'night') return;
   timeLeft = Math.max(0, timeLeft - dt);
-  $('timer').textContent = fmt(Math.ceil(timeLeft));
-  $('timer-panel').classList.toggle('hurry', phase === 'prep' && timeLeft < 30);
+  const secs = Math.ceil(timeLeft);
+  $('timer').textContent = fmt(secs);
+  const total = phase === 'prep' ? PREP_TIME : NIGHT_TIME;
+  $('timer-fill').style.width = `${(1 - timeLeft / total) * 100}%`;
+  $('timer-panel').classList.toggle('hurry', secs <= 10);
+  if (secs <= 10 && secs !== lastTick && secs > 0) { lastTick = secs; sfx.tick(); }
   if (timeLeft <= 0) phase === 'prep' ? arrive() : end(true);
 }
 
 function start() {
   if (phase !== 'title') return;
+  initAudio();
+  setMusic('calm');
   phase = 'prep';
+  document.body.classList.remove('title');
   $('start').hidden = true;
   $('hud').hidden = false;
   refreshTraps();
+  banner('Fase 1', 'Zet je vallen!');
+}
+
+function banner(small, big) {
+  const el = $('banner');
+  $('banner-small').textContent = small;
+  $('banner-big').textContent = big;
+  el.hidden = true;
+  void el.offsetWidth; // restart the animation
+  el.hidden = false;
+  sfx.banner();
 }
 
 // The burglars arrive: the night phase starts.
 function arrive() {
   phase = 'night';
   timeLeft = NIGHT_TIME;
+  lastTick = -1;
   document.body.classList.add('night');
+  $('phase-name').textContent = 'Fase 2 · Overleven';
   $('timer-label').textContent = 'Politie komt over';
   $('goal-text').textContent = 'Blijf uit handen van Harry en Marv tot de politie er is. Lok ze in je vallen!';
-  toast('21:00. Daar zijn ze!');
+  setMusic('night');
+  banner('21:00', 'Daar zijn ze!');
 }
 
+const STAR = on => `<svg viewBox="0 0 24 24"><path d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6z" fill="${on ? '#f2a93b' : 'rgba(246,239,226,0.18)'}" stroke="${on ? '#7a4a10' : 'none'}" stroke-width="1"/></svg>`;
 function end(won) {
   phase = won ? 'won' : 'lost';
   keys.clear();
+  setMusic(null);
+  setTension(0);
+  $('danger').style.opacity = 0;
+  if (won) { sfx.siren(); setTimeout(sfx.win, 900); startPolice(); } else sfx.lose();
+  const stars = won ? 1 + (hits.length >= 2) + (hits.length >= 4) : hits.length >= 3 ? 1 : 0;
+  $('stars').innerHTML = [0, 1, 2].map(i => STAR(i < stars)).join('');
   $('end-title').textContent = won ? 'Gered!' : 'Gepakt!';
   $('end-sub').textContent = won
     ? 'De politie is er. Harry en Marv worden afgevoerd.'
     : 'Oei, de inbrekers hebben je te pakken. Probeer het nog eens!';
+  $('stat-time').textContent = fmt(Math.floor(nightTime));
+  $('stat-hits').textContent = hits.length;
+  $('stat-traps').textContent = TRAPS.reduce((s, t) => s + t.count - traps.stock[t.id], 0);
   $('summary').innerHTML = hits.length
     ? hits.map(h => `<li>${ICONS[h.type]}<span>${h.who} trapte in: ${TRAPS.find(t => t.id === h.type).name.toLowerCase()}</span></li>`).join('')
     : '<li class="none">Niemand is in een val gelopen.</li>';
-  $('hud').hidden = true;
-  $('end').hidden = false;
+  // let the moment land before the results appear
+  setTimeout(() => { $('hud').hidden = true; $('end').hidden = false; }, won ? 1600 : 1100);
 }
 
+function setPaused(p) {
+  paused = p;
+  keys.clear();
+  $('pause').hidden = !p;
+  pauseAudio(p);
+}
+
+function setMute(m) {
+  $('mute-btn').innerHTML = m
+    ? '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" fill="none"/></svg>'
+    : '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+  $('sound-btn').textContent = m ? 'Geluid: uit' : 'Geluid: aan';
+}
+setMute(isMuted());
+
+// Comic text that pops up at a spot in the world.
+const POW = { cars: 'SLIP!', balls: 'AUW!', ice: 'GLAD!', torch: 'WOESJ!', paint: 'BONK!' };
+function pop(x, y, z, text, size) {
+  const el = document.createElement('div');
+  el.className = 'pow';
+  if (size === 'small') el.style.fontSize = '26px';
+  el.textContent = text;
+  v3.set(x, y, z).project(camera);
+  el.style.left = `${(v3.x + 1) / 2 * innerWidth}px`;
+  el.style.top = `${(1 - v3.y) / 2 * innerHeight}px`;
+  el.style.transform = 'translate(-50%, -100%)';
+  $('pops').append(el);
+  setTimeout(() => el.remove(), 1300);
+}
+
+const NOISE_WORDS = [[25, 'stil'], [60, 'hoorbaar'], [101, 'luid!']];
 function updateNight(dt, t, input) {
   if (phase !== 'night') return;
+  nightTime += dt;
   const moving = input.move !== 0;
   noise += (moving ? (input.run ? 45 : 6) : -30) * dt;
   noise = Math.min(100, Math.max(0, noise));
   $('noise-fill').style.width = noise + '%';
   $('noise-panel').classList.toggle('loud', noise > 60);
+  $('noise-word').textContent = NOISE_WORDS.find(([max]) => noise < max)[1];
   burglars.update(dt, t, {
     kevin: kevin.state,
     noise,
@@ -225,15 +304,76 @@ function updateNight(dt, t, input) {
     onTrap(b, p) {
       traps.consume(p);
       hits.push({ who: b.name, type: p.type });
+      sfx.trap(p.type);
+      pop(b.x, 2.2, b.z, POW[p.type]);
+      shake = 0.35;
       toast(`${b.name} trapt in de val!`, true);
     },
-    onCatch() { end(false); },
+    onSpot() { sfx.spotted(); },
+    onCatch() { if (phase === 'night') end(false); },
   });
+  // Danger: how close is a burglar who is after Kevin?
+  let danger = 0;
+  for (const b of burglars.list) {
+    if (b.state !== 'chase') continue;
+    const d = Math.hypot(b.x - kevin.state.x, b.z - kevin.state.z);
+    danger = Math.max(danger, 1 - d / 8);
+  }
+  $('danger').style.opacity = danger.toFixed(2);
+  setTension(danger);
+}
+
+// ---------- Police at the end ----------
+const police = new THREE.Group();
+function startPolice() {
+  document.body.classList.add('police');
+  const car = new THREE.Group();
+  const m = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.4 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.8, 1.8), m(0xf6efe2));
+  body.position.y = 0.6;
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.22, 0.2, 1.82), m(0x1d2b4a));
+  stripe.position.y = 0.6;
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.6, 1.6), m(0x2b3a55));
+  cabin.position.set(-0.2, 1.3, 0);
+  car.add(body, stripe, cabin);
+  const red = new THREE.PointLight(0xff2020, 0, 14, 1.2), blue = new THREE.PointLight(0x2060ff, 0, 14, 1.2);
+  red.position.set(-0.4, 1.9, 0); blue.position.set(0.4, 1.9, 0);
+  [[-0.4, 0xff2020], [0.4, 0x2060ff]].forEach(([x, c]) => {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.5), new THREE.MeshBasicMaterial({ color: c }));
+    l.position.set(x, 1.7, 0);
+    car.add(l);
+  });
+  car.add(red, blue);
+  [-1.4, 1.4].forEach(x => [-0.9, 0.9].forEach(z => {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.25, 14), m(0x151515));
+    w.rotation.x = Math.PI / 2;
+    w.position.set(x, 0.35, z);
+    car.add(w);
+  }));
+  car.position.set(-14, 0, 26.5);
+  police.add(car);
+  police.userData = { car, red, blue };
+  scene.add(police);
+}
+function updatePolice(dt, t) {
+  const u = police.userData;
+  if (!u.car) return;
+  if (u.car.position.x < 9.3) u.car.position.x = Math.min(9.3, u.car.position.x + dt * 14);
+  const on = Math.sin(t * 12) > 0;
+  u.red.intensity = on ? 12 : 0;
+  u.blue.intensity = on ? 0 : 12;
 }
 
 $('start-btn').addEventListener('click', start);
 $('ready-btn').addEventListener('click', () => phase === 'prep' && arrive());
 $('again-btn').addEventListener('click', () => location.reload());
+$('restart-btn').addEventListener('click', () => location.reload());
+$('resume-btn').addEventListener('click', () => setPaused(false));
+$('pause-btn').addEventListener('click', () => setPaused(true));
+$('mute-btn').addEventListener('click', () => setMute(toggleMute()));
+$('sound-btn').addEventListener('click', () => setMute(toggleMute()));
+$('keys-toggle').addEventListener('click', () => $('keys-panel').classList.toggle('closed'));
+addEventListener('blur', () => (phase === 'prep' || phase === 'night') && setPaused(true));
 
 // ---------- Labels that float above the house ----------
 const labelBox = $('labels');
@@ -260,6 +400,7 @@ function updateLabels(ok) {
     if (bub.textContent !== b.bubble) bub.textContent = b.bubble;
     bub.hidden = !b.bubble;
     el.classList.toggle('chase', b.state === 'chase');
+    el.classList.toggle('stunned', b.state === 'stunned');
     toScreen(b.x, 2.3 * b.scale, b.z, el);
   });
   if (phase === 'night') return;
@@ -284,7 +425,8 @@ function updateWalls(dt) {
   const { x, z } = kevin.state;
   for (const w of house.walls) {
     const inFront = w.alongX ? w.fixed > z + 0.3 : w.fixed > x + 0.3;
-    const target = inFront ? LOW : w.fullH;
+    // on the title screen the whole house is a dollhouse with low walls
+    const target = phase === 'title' ? Math.min(w.fullH, 1.1) : inFront ? LOW : w.fullH;
     w.h += (target - w.h) * Math.min(1, dt * 8);
     w.mesh.scale.y = w.h;
     w.mesh.position.y = w.h / 2;
@@ -292,26 +434,97 @@ function updateWalls(dt) {
   }
 }
 
+// ---------- Minimap ----------
+const mm = $('minimap').getContext('2d');
+const MS = 22; // pixels per metre on the 440 x 308 canvas
+const TRAP_COLORS = { cars: '#d23b3b', balls: '#2f8fd8', ice: '#bfe6ff', torch: '#ff8a2a', paint: '#f6efe2' };
+function drawMinimap(t) {
+  if ($('hud').hidden) return;
+  mm.clearRect(0, 0, 440, 308);
+  mm.fillStyle = 'rgba(160, 110, 70, 0.35)';
+  mm.fillRect(0, 0, 440, 308);
+  const room = roomAt(kevin.state.x, kevin.state.z);
+  if (room) {
+    mm.fillStyle = 'rgba(242, 169, 59, 0.25)';
+    mm.fillRect(room.x0 * MS, room.z0 * MS, (room.x1 - room.x0) * MS, (room.z1 - room.z0) * MS);
+  }
+  for (const w of house.walls) {
+    mm.strokeStyle = w.door ? (w.mesh.visible ? '#8c4a2a' : '#ff5050') : '#f6efe2';
+    mm.lineWidth = w.door ? 6 : 4;
+    mm.beginPath();
+    if (w.alongX) { mm.moveTo(w.min * MS, w.fixed * MS); mm.lineTo(w.max * MS, w.fixed * MS); }
+    else { mm.moveTo(w.fixed * MS, w.min * MS); mm.lineTo(w.fixed * MS, w.max * MS); }
+    mm.stroke();
+  }
+  for (const p of traps.placed) {
+    mm.fillStyle = TRAP_COLORS[p.type];
+    mm.beginPath(); mm.arc(p.x * MS, p.z * MS, 7, 0, 7); mm.fill();
+  }
+  if (phase === 'night') {
+    for (const b of burglars.list) {
+      if (!b.body.visible) continue;
+      const x = Math.min(436, Math.max(4, b.x * MS)), z = Math.min(304, Math.max(4, b.z * MS));
+      // view cone
+      mm.fillStyle = b.state === 'chase' ? 'rgba(255, 60, 60, 0.3)' : 'rgba(255, 255, 255, 0.12)';
+      mm.beginPath(); mm.moveTo(x, z);
+      const a = Math.PI / 2 - b.facing;
+      mm.arc(x, z, 7.5 * MS * 0.5, a - 0.6, a + 0.6); mm.closePath(); mm.fill();
+      mm.fillStyle = b.state === 'stunned' ? '#5cff8a' : '#ff4040';
+      mm.beginPath(); mm.arc(x, z, 10, 0, 7); mm.fill();
+      mm.fillStyle = '#111'; mm.font = '900 13px Nunito, sans-serif'; mm.textAlign = 'center'; mm.textBaseline = 'middle';
+      mm.fillText(b.name[0], x, z + 1);
+    }
+  }
+  // Kevin as an arrow
+  const k = kevin.state;
+  mm.save();
+  mm.translate(k.x * MS, k.z * MS);
+  mm.rotate(-k.facing + Math.PI);
+  mm.fillStyle = '#ffd34d';
+  mm.strokeStyle = '#7a1d10'; mm.lineWidth = 2;
+  mm.beginPath(); mm.moveTo(0, -13); mm.lineTo(9, 9); mm.lineTo(0, 4); mm.lineTo(-9, 9); mm.closePath();
+  mm.fill(); mm.stroke();
+  mm.restore();
+}
+
 // ---------- Loop ----------
-const camTarget = new THREE.Vector3(kevin.state.x, 0, kevin.state.z);
+const camTarget = new THREE.Vector3(10, 0, 7);
+let camAngle = Math.PI / 4;
+let zoomed = false;
 const clock = new THREE.Clock();
 function frame() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = Math.min(clock.getDelta(), 0.05);
+  const dt = paused ? 0 : rawDt;
   const t = clock.elapsedTime;
 
-  const input = phase === 'prep' || phase === 'night' ? readInput() : { turn: 0, move: 0 };
+  const playing = phase === 'prep' || phase === 'night';
+  const input = playing && !paused ? readInput() : { turn: 0, move: 0 };
   kevin.update(dt, input, house.colliders);
   updateNight(dt, t, input);
   updateRoom();
   updateTimer(dt);
+  updatePolice(dt, t);
   const hint = traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep');
   if (hint.text !== lastHint) { lastHint = hint.text; $('trap-howto').textContent = hint.text; $('trap-howto').classList.toggle('ok', hint.ok); }
-  updateLabels(hint.ok);
-  updateWalls(dt);
+  updateWalls(rawDt);
 
-  camTarget.lerp(new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z), Math.min(1, dt * 5));
-  camera.position.copy(camTarget).add(CAM_OFFSET);
+  // Camera: a slow sweep over the house on the title screen, then follows Kevin.
+  const title = phase === 'title';
+  const want = title ? 19 : 13;
+  if (Math.abs(viewSize - want) > 0.01 && !zoomed) { viewSize += (want - viewSize) * Math.min(1, rawDt * 2); resize(); }
+  const focus = title ? new THREE.Vector3(10, 0, 7) : new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z);
+  camTarget.lerp(focus, Math.min(1, rawDt * (title ? 1 : 5)));
+  const ang = Math.PI / 4 + (title ? Math.sin(t * 0.12) * 0.35 : 0);
+  camAngle += (ang - camAngle) * Math.min(1, rawDt * 2);
+  camera.position.set(camTarget.x + Math.sin(camAngle) * 19.8, camTarget.y + 17, camTarget.z + Math.cos(camAngle) * 19.8);
+  if (shake > 0) {
+    shake -= rawDt;
+    camera.position.x += (Math.random() - 0.5) * shake;
+    camera.position.y += (Math.random() - 0.5) * shake;
+  }
   camera.lookAt(camTarget);
+  updateLabels(hint.ok);
+  drawMinimap(t);
 
   for (const l of house.lights) {
     l.light.intensity = l.flicker ? l.base * (0.8 + 0.2 * Math.sin(t * 13) * Math.sin(t * 7.3)) : l.base;
@@ -333,4 +546,4 @@ function frame() {
 requestAnimationFrame(frame);
 
 // Handy for testing in the browser console.
-window.game = { kevin, house, traps, burglars, nav, start, arrive, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };
+window.game = { kevin, house, traps, burglars, nav, start, arrive, end, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };

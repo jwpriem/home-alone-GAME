@@ -2,8 +2,8 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { LEVEL } from './level.js?v=20261223110542';
-import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261223110542';
+import { LEVEL } from './level.js?v=20261223130028';
+import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261223130028';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side
@@ -24,6 +24,7 @@ const STUN = {
   cart: { time: 3.5, anim: 'fall', say: ['Wieee, een bagagekar!', 'Remmen! REMMEN!'] },
   soap: { time: 3.5, anim: 'fall', say: ['Zeep?! Glibber!', 'Wie heeft hier gedweild?!'] },
   spin: { time: 4, anim: 'fall', say: ['Ik word duizelig...', 'Rondje, rondje, BOEM!'] },
+  bauble: { time: 2, anim: 'fall', say: ['Au! Een kerstbal!', 'Hé! Niet gooien!', 'Rinkel... AU!'] },
   snow: { time: 2.2, anim: 'fall', say: ['Brrr!', 'Sneeuw?!', 'Hé, jij!', 'Koud koud koud!'] },
 };
 
@@ -278,9 +279,9 @@ export function createBurglars(scene, nav, doors) {
   }
 
   // Hit by a snowball: he falls over for a moment.
-  function snowball(b, from) {
+  function snowball(b, from, kind = 'snow') {
     if (b.state === 'stunned' || b.state === 'pit' || b.state === 'waiting' || b.state === 'enter') return false;
-    stun(b, 'snow');
+    stun(b, kind);
     if (from) b.revenge = { x: from.x, z: from.z, floor: from.floor }; // once up, he goes after the thrower
     return true;
   }

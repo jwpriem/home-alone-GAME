@@ -3,10 +3,13 @@ import * as THREE from 'three';
 
 const SPEED = 17, GRAVITY = 9, LIFE = 1.4, AIM_RANGE = 15, AIM_CONE = 0.5; // rad
 
-export function createSnowballs(scene, colliders) {
-  const geo = new THREE.SphereGeometry(0.13, 10, 8);
-  const mat = new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.6, emissive: 0x223344, emissiveIntensity: 0.3 });
-  const puffGeo = new THREE.SphereGeometry(0.07, 6, 5);
+// With { baubles: true } (level 1) they are shiny Christmas baubles that shatter instead.
+export function createSnowballs(scene, colliders, { baubles = false } = {}) {
+  const geo = new THREE.SphereGeometry(baubles ? 0.11 : 0.13, 12, 10);
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.6, emissive: 0x223344, emissiveIntensity: 0.3 });
+  const glass = [0xc0262d, 0x2f8fd8, 0xd9a750, 0x3aa15a].map(c => new THREE.MeshStandardMaterial({ color: c, metalness: 0.8, roughness: 0.15, emissive: c, emissiveIntensity: 0.15 }));
+  let mat = snowMat;
+  const puffGeo = new THREE.SphereGeometry(0.07, 6, 5), shardGeo = new THREE.TetrahedronGeometry(0.05);
   const balls = [], puffs = [];
 
   // Throw from Kevin, in the way he faces; it bends toward a burglar inside a narrow cone.
@@ -20,6 +23,7 @@ export function createSnowballs(scene, colliders) {
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       if (Math.abs(diff) < best) { best = Math.abs(diff); dir = Math.atan2(dx, dz); aim = { d, dy: b.y + 1.3 - (k.y + 1.4) }; }
     }
+    if (baubles) mat = glass[Math.floor(Math.random() * glass.length)];
     const m = new THREE.Mesh(geo, mat);
     m.castShadow = true;
     const x = k.x + Math.sin(dir) * 0.45, z = k.z + Math.cos(dir) * 0.45, y = k.y + 1.4;
@@ -31,9 +35,9 @@ export function createSnowballs(scene, colliders) {
     balls.push({ m, vx: Math.sin(dir) * SPEED, vz: Math.cos(dir) * SPEED, vy, life: LIFE, floorY: k.y });
   }
 
-  function splash(x, y, z) {
+  function splash(x, y, z, sm = mat) {
     for (let i = 0; i < 7; i++) {
-      const p = new THREE.Mesh(puffGeo, mat);
+      const p = new THREE.Mesh(baubles ? shardGeo : puffGeo, sm);
       p.position.set(x, y, z);
       scene.add(p);
       const a = Math.random() * Math.PI * 2;
@@ -60,7 +64,7 @@ export function createSnowballs(scene, colliders) {
           if (Math.hypot(b.x - p.x, b.z - p.z) < 0.55 && p.y > b.y && p.y < b.y + 2.1) { onHit(b); gone = true; break; }
         }
       }
-      if (gone) { splash(p.x, Math.max(p.y, s.floorY + 0.1), p.z); scene.remove(s.m); balls.splice(i, 1); }
+      if (gone) { splash(p.x, Math.max(p.y, s.floorY + 0.1), p.z, s.m.material); scene.remove(s.m); balls.splice(i, 1); }
     }
     for (let i = puffs.length - 1; i >= 0; i--) {
       const q = puffs[i];

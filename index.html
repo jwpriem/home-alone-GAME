@@ -10,22 +10,22 @@
 <title>Kevin's huis – Level 1</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@500;700;800;900&display=swap">
-<link rel="stylesheet" href="./style.css?v=20261223110542">
+<link rel="stylesheet" href="./style.css?v=20261223130028">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/jsm/" } }
 </script>
 <!-- fetch every module at once instead of one import after another -->
 <link rel="modulepreload" href="./vendor/three.module.min.js">
-<link rel="modulepreload" href="./src/main.js?v=20261223110542">
-<link rel="modulepreload" href="./src/house.js?v=20261223110542">
-<link rel="modulepreload" href="./src/textures.js?v=20261223110542">
-<link rel="modulepreload" href="./src/kevin.js?v=20261223110542">
-<link rel="modulepreload" href="./src/burglars.js?v=20261223110542">
-<link rel="modulepreload" href="./src/nav.js?v=20261223110542">
-<link rel="modulepreload" href="./src/traps.js?v=20261223110542">
-<link rel="modulepreload" href="./src/audio.js?v=20261223110542">
-<link rel="modulepreload" href="./src/touch.js?v=20261223110542">
-<link rel="modulepreload" href="./src/level.js?v=20261223110542">
+<link rel="modulepreload" href="./src/main.js?v=20261223130028">
+<link rel="modulepreload" href="./src/house.js?v=20261223130028">
+<link rel="modulepreload" href="./src/textures.js?v=20261223130028">
+<link rel="modulepreload" href="./src/kevin.js?v=20261223130028">
+<link rel="modulepreload" href="./src/burglars.js?v=20261223130028">
+<link rel="modulepreload" href="./src/nav.js?v=20261223130028">
+<link rel="modulepreload" href="./src/traps.js?v=20261223130028">
+<link rel="modulepreload" href="./src/audio.js?v=20261223130028">
+<link rel="modulepreload" href="./src/touch.js?v=20261223130028">
+<link rel="modulepreload" href="./src/level.js?v=20261223130028">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/EffectComposer.js">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/RenderPass.js">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/UnrealBloomPass.js">
@@ -89,6 +89,7 @@
       <span><kbd>F</kbd> fluiten: lokt de boeven naar je toe</span>
       <span class="level2-only"><kbd>R</kbd> zaklamp aan/uit: verblindt een boef</span>
       <span class="level2-only"><kbd>G</kbd> sneeuwbal gooien (buiten): boef valt om</span>
+      <span class="level1-only"><kbd>G</kbd> kerstbal gooien (als ze er zijn): boef valt om</span>
       <span class="level2-only not-level3 not-level4"><kbd>E</kbd> bij de paal op het dak: zipline</span>
       <span class="level4-only"><kbd>E</kbd> in de goederenlift: naar boven of beneden</span>
       <span class="level4-only"><kbd>T</kbd> draaideur laten tollen</span>
@@ -121,6 +122,7 @@
     <button type="button" data-act="whistle" class="tb" id="whistle-btn">Fluit</button>
     <button type="button" data-act="lamp" class="tb level2-only" id="lamp-btn">Lamp</button>
     <button type="button" data-act="snow" class="tb level2-only" id="snow-btn">Sneeuw<br>bal</button>
+    <button type="button" data-act="snow" class="tb level1-only" id="bauble-btn">Kerst<br>bal <b id="bauble-count">8</b></button>
     <button type="button" data-act="garage" class="tb level3-only" id="garage-btn">Ga<br>rage</button>
     <button type="button" data-act="garage" class="tb level4-only" id="spin-btn">Draai<br>deur</button>
     <button type="button" data-act="cam" class="tb">
@@ -259,6 +261,6 @@
   </div>
 </div>
 
-<script type="module" src="./src/main.js?v=20261223110542"></script>
+<script type="module" src="./src/main.js?v=20261223130028"></script>
 </body>
 </html>

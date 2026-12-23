@@ -1,7 +1,7 @@
 // Accounts and saved progress, with Neon Auth (sign up / sign in) and the Neon Data API.
 // Playing works without an account too; progress then only lasts for this visit.
 // The Neon client is big, so it is only loaded when the page has drawn.
-import { MAX_LEVEL } from './level.js?v=20261223110542';
+import { MAX_LEVEL } from './level.js?v=20261223130028';
 
 const AUTH_URL = 'https://ep-falling-truth-bhxs20c0.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth';
 const DATA_URL = 'https://ep-falling-truth-bhxs20c0.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1';
@@ -37,6 +37,9 @@ async function loadProgress() {
   const guest = Number(sessionStorage.getItem(GUEST_KEY)) || 1;
   state.maxLevel = Math.max(data?.max_level || 1, guest);
   if (state.maxLevel > (data?.max_level || 1)) await save(state.maxLevel);
+  // admins may play every level without unlocking it (nothing is saved for that)
+  state.admin = await amAdmin();
+  if (state.admin) state.maxLevel = MAX_LEVEL;
 }
 
 async function save(level) {
@@ -83,6 +86,7 @@ export async function signOut() {
   const c = await neon();
   await c.auth.signOut().catch(() => {});
   state.user = null;
+  state.admin = false;
   state.maxLevel = Number(sessionStorage.getItem(GUEST_KEY)) || 1;
 }
 

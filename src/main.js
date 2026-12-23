@@ -3,19 +3,19 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVEL, MAX_LEVEL } from './level.js?v=20261223110542';
-import * as account from './account.js?v=20261223110542';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261223110542';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261223110542';
-import { createNav } from './nav.js?v=20261223110542';
-import { createBurglars } from './burglars.js?v=20261223110542';
-import { createKevin } from './kevin.js?v=20261223110542';
-import { createSnowballs } from './snow.js?v=20261223110542';
-import { createStreet } from './street.js?v=20261223110542';
-import { createIntro } from './intro.js?v=20261223110542';
-import { createIntro4 } from './intro4.js?v=20261223110542';
-import { setupTouch } from './touch.js?v=20261223110542';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261223110542';
+import { LEVEL, MAX_LEVEL } from './level.js?v=20261223130028';
+import * as account from './account.js?v=20261223130028';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261223130028';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261223130028';
+import { createNav } from './nav.js?v=20261223130028';
+import { createBurglars } from './burglars.js?v=20261223130028';
+import { createKevin } from './kevin.js?v=20261223130028';
+import { createSnowballs } from './snow.js?v=20261223130028';
+import { createStreet } from './street.js?v=20261223130028';
+import { createIntro } from './intro.js?v=20261223130028';
+import { createIntro4 } from './intro4.js?v=20261223130028';
+import { setupTouch } from './touch.js?v=20261223130028';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261223130028';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -28,6 +28,7 @@ renderer.toneMappingExposure = 1.1;
 if (LEVEL >= 2) document.body.classList.add('level2');
 if (LEVEL === 3) document.body.classList.add('level3');
 if (LEVEL === 4) document.body.classList.add('level4');
+if (LEVEL === 1) document.body.classList.add('level1');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1a2e);
 scene.fog = new THREE.FogExp2(0x0d1a2e, 0.012);
@@ -555,8 +556,11 @@ function pop(x, y, z, text, size) {
 let whistleAt = null, whistleCool = 0;
 const WHISTLE_COOL = 5;
 // Snowballs: as many as you like, but only outside.
-const snow = createSnowballs(scene, house.colliders);
+const snow = createSnowballs(scene, house.colliders, { baubles: LEVEL === 1 });
 let snowCool = 0, snowHits = 0;
+// level 1: Christmas baubles to throw indoors at night, a handful only (gifts bring more), so the traps stay the main thing
+let baubles = 8;
+const showBaubles = () => { $('bauble-count').textContent = baubles; };
 const OUTSIDE = ['garden', 'treehouse', 'roof', 'street', 'yard'];
 function isOutside() {
   const k = kevin.state;
@@ -568,6 +572,16 @@ function isOutside() {
 }
 function throwSnow() {
   if (paused || (phase !== 'prep' && phase !== 'night')) return;
+  if (LEVEL === 1) {
+    if (phase !== 'night') { toast('Kerstballen gooien kan als de boeven er zijn'); return; }
+    if (baubles <= 0) { toast('Je kerstballen zijn op. Cadeautjes geven er nieuwe!'); return sfx.nope(); }
+    if (snowCool > 0) return;
+    snowCool = 0.5;
+    baubles--; showBaubles();
+    snow.toss(kevin.state, burglars.list);
+    sfx.throw?.();
+    return;
+  }
   if (!isOutside()) { toast('Sneeuwballen gooien kan alleen buiten'); return; }
   if (snowCool > 0) return;
   snowCool = 0.3;
@@ -576,12 +590,12 @@ function throwSnow() {
 }
 function updateSnow(dt) {
   snowCool = Math.max(0, snowCool - dt);
-  $('snow-btn').classList.toggle('lit', isOutside());
+  $(LEVEL === 1 ? 'bauble-btn' : 'snow-btn').classList.toggle('lit', LEVEL === 1 ? phase === 'night' && baubles > 0 : isOutside());
   snow.update(dt, phase === 'night' ? burglars.list : [], b => {
-    if (!burglars.snowball(b, kevin.state)) return;
+    if (!burglars.snowball(b, kevin.state, LEVEL === 1 ? 'bauble' : 'snow')) return;
     snowHits++;
     sfx.trap('balls');
-    pop(b.x, b.y + 2.2, b.z, 'PATS!');
+    pop(b.x, b.y + 2.2, b.z, LEVEL === 1 ? 'RINKEL!' : 'PATS!');
   }, floorY);
 }
 
@@ -951,6 +965,7 @@ function updateGifts(dt, t) {
       refreshTraps();
       sfx.pickup(); sfx.place();
       pop(g.x, floorY(g.floor) + 1, g.z, '+1', 'small');
+      if (LEVEL === 1) { baubles += 2; showBaubles(); }
       toast(`Cadeautje! Nieuwe val: ${TRAPS.find(d => d.id === type).name.toLowerCase()}`, true);
     }
   }
@@ -1577,4 +1592,4 @@ applyTier();
 for (const b of burglars.list) b.body.visible = true;
 renderer.compile(scene, pcam);
 for (const b of burglars.list) b.body.visible = false;
-window.game = { street, GOALS, get hasPlan() { return hasPlan; }, spinDoor, action, get breakIn() { return breakIn; },  get tier() { return tier; }, set tier(v) { tier = v; applyTier(); }, renderer, setCamMode, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, kevin, house, traps, burglars, nav, start, arrive, end, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };
+window.game = { street, GOALS, throwSnow, get hasPlan() { return hasPlan; }, spinDoor, action, get breakIn() { return breakIn; },  get tier() { return tier; }, set tier(v) { tier = v; applyTier(); }, renderer, setCamMode, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, kevin, house, traps, burglars, nav, start, arrive, end, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };

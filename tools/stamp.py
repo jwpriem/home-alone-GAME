@@ -7,7 +7,7 @@ import pathlib, re, time
 root = pathlib.Path(__file__).resolve().parent.parent
 v = time.strftime('%Y%m%d%H%M%S')
 pat = re.compile(r"""((?:from |import\(|href=|src=)['"](?:\./|\.\./)(?!vendor/)[^'"?]+\.(?:js|css))(?:\?v=\w+)?(['"])""")
-for f in [root / 'index.html', *sorted((root / 'src').glob('*.js'))]:
+for f in [root / 'index.html', root / 'admin.html', *sorted((root / 'src').glob('*.js'))]:
     s = f.read_text()
     t = pat.sub(lambda m: f'{m.group(1)}?v={v}{m.group(2)}', s)
     if t != s:

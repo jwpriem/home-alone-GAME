@@ -1,7 +1,7 @@
 // Accounts and saved progress, with Neon Auth (sign up / sign in) and the Neon Data API.
 // Playing works without an account too; progress then only lasts for this visit.
 // The Neon client is big, so it is only loaded when the page has drawn.
-import { MAX_LEVEL } from './level.js?v=20261223130028';
+import { MAX_LEVEL } from './level.js?v=20261223130552';
 
 const AUTH_URL = 'https://ep-falling-truth-bhxs20c0.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth';
 const DATA_URL = 'https://ep-falling-truth-bhxs20c0.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1';
@@ -178,4 +178,18 @@ export async function clearMusic() {
   const c = await neon();
   const { error } = await c.rpc('music_clear');
   if (error) throw new Error('Verwijderen lukte niet.');
+}
+
+// ---------- the admin page: every account, and who is an admin ----------
+// Both rpcs check in the database that the caller is an admin.
+export async function adminUsers() {
+  const c = await neon();
+  const { data, error } = await c.rpc('admin_users');
+  if (error) throw new Error(error.message || 'Laden lukte niet.');
+  return data || [];
+}
+export async function setAdmin(userId, on) {
+  const c = await neon();
+  const { error } = await c.rpc('set_admin', { p_user: userId, p_on: on });
+  if (error) throw new Error(/not yourself/.test(error.message) ? 'Je kunt jezelf niet als admin weghalen.' : error.message || 'Dat lukte niet.');
 }

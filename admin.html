@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Beheer – spelers en admins</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@500;700;800;900&display=swap">
+<link rel="stylesheet" href="./style.css?v=20261223130552">
+<style>
+  html, body { overflow: auto; height: auto; min-height: 100%; }
+  body { background: radial-gradient(circle at 30% 0%, #1b2c4a, var(--night) 60%); }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 18px 60px; }
+  h1 { font: 700 clamp(34px, 6vw, 52px) 'Mountains of Christmas', cursive; color: var(--amber); margin: 0 0 4px; }
+  .sub { opacity: 0.8; margin: 0 0 22px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .top a { color: var(--ivory); font-weight: 800; }
+  input[type=search] { flex: 1; min-width: 200px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); color: var(--ivory); font: inherit; }
+  .msg { min-height: 1.5em; font-weight: 800; }
+  .msg.bad { color: #ff8a8a; } .msg.good { color: #5cff8a; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
+  tr:last-child td { border-bottom: 0; }
+  td.who b { display: block; } td.who span { font-size: 14px; opacity: 0.75; word-break: break-all; }
+  .tag { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--amber); color: #2a1406; font-weight: 900; font-size: 13px; }
+  .tbtn { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--amber); background: transparent; color: var(--amber); font-weight: 800; cursor: pointer; white-space: nowrap; }
+  .tbtn.off { border-color: var(--line); color: var(--ivory); opacity: 0.85; }
+  .tbtn:disabled { opacity: 0.4; cursor: default; }
+  .center { text-align: center; padding: 40px 10px; }
+  @media (max-width: 620px) { th.hide, td.hide { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><div><h1>Beheer</h1><p class="sub">Alle spelers met een account. Maak iemand admin, of haal dat weer weg.</p></div><a href="./">← Terug naar de game</a></div>
+  <div class="top"><input id="q" type="search" placeholder="Zoek op naam of e-mail" hidden><span id="count"></span></div>
+  <p id="msg" class="msg"></p>
+  <div id="out"><p class="center">Even laden...</p></div>
+</main>
+<script type="module" src="./src/adminpage.js?v=20261223130552"></script>
+</body>
+</html>

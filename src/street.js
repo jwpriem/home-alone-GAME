@@ -1,7 +1,7 @@
 // Level 3, the street: the snowplow that drives up and down, the neighbour with the shovel
 // who helps Kevin once, and the neighbours' garage door that Kevin can shut with a remote.
 import * as THREE from 'three';
-import { S } from './house.js?v=20261223130028';
+import { S } from './house.js?v=20261223130552';
 
 const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
 

@@ -1,17 +1,18 @@
 // Grid navigation for the burglars on every floor: which cells are walkable,
 // A* paths (also up and down stairs and ladders) and line of sight.
-import { S, onStairs, levelAt, floorY, roomAt } from './house.js?v=20261223132543';
-import { LEVEL } from './level.js?v=20261223132543';
+import { S, onStairs, levelAt, floorY, roomAt } from './house.js?v=20261223134635';
+import { LEVEL } from './level.js?v=20261223134635';
 
 const CELL = 0.5;
 const PAD = 0.3; // keep a little distance from walls and furniture
 // The area the grid covers: the house, and in level 2 also the back garden.
 // (level 3: the street in front of the house)
-const X0 = LEVEL === 2 ? -1.5 * S : LEVEL === 3 ? -9.5 * S : 0, Z0 = LEVEL === 2 ? -15.5 * S : LEVEL === 3 ? 14 * S : 0;
-const X1 = LEVEL === 3 ? 31.5 * S : 20.5 * S + (LEVEL === 2 ? 1 * S : 0), Z1 = LEVEL === 3 ? 44.5 * S : 14 * S;
+// (level 5: the city south of the hotel)
+const X0 = LEVEL === 2 ? -1.5 * S : LEVEL === 3 ? -9.5 * S : LEVEL === 5 ? -6.5 * S : 0, Z0 = LEVEL === 2 ? -15.5 * S : LEVEL === 3 || LEVEL === 5 ? 14 * S : 0;
+const X1 = LEVEL === 3 ? 31.5 * S : LEVEL === 5 ? 32.5 * S : 20.5 * S + (LEVEL === 2 ? 1 * S : 0), Z1 = LEVEL === 3 ? 44.5 * S : LEVEL === 5 ? 75 * S : 14 * S;
 const W = Math.ceil((X1 - X0) / CELL) + 1, H = Math.ceil((Z1 - Z0) / CELL) + 1;
 const N = W * H;
-const NF = LEVEL === 2 ? 4 : LEVEL === 3 ? 1 : 2; // floors: 0 ground, 1 first, 2 roof, 3 basement
+const NF = LEVEL === 2 ? 4 : LEVEL === 3 || LEVEL === 5 ? 1 : 2; // floors: 0 ground, 1 first, 2 roof, 3 basement
 
 // A small binary heap of cell numbers, ordered by score.
 function heap(score) {
@@ -151,7 +152,7 @@ export function createNav(colliders) {
       const p = point(n);
       if (!onStairs(p.x, p.z, p.floor) && !avoid?.(p.x, p.z, p.floor)) return p;
     }
-    return point(nearestOpen(0, ...cellOf(10 * S, (LEVEL === 3 ? 28 : 9) * S)));
+    return point(nearestOpen(0, ...cellOf(10 * S, (LEVEL === 3 ? 28 : LEVEL === 5 ? 20 : 9) * S)));
   }
 
   // Sight: only walls and tall cover furniture block the view, on a finer grid per floor.

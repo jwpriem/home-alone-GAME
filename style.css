@@ -279,6 +279,8 @@ body.level3 .not-level3 { display: none !important; }
 body:not(.level4) .level4-only { display: none !important; }
 body:not(.level1) .level1-only { display: none !important; }
 body.level4 .not-level4 { display: none !important; }
+body:not(.level5) .level5-only { display: none !important; }
+body.level5 .not-level5 { display: none !important; }
 #break-fill { height: 100%; width: 0; background: linear-gradient(90deg, #f2a93b, #d23b3b); border-radius: inherit; transition: width 0.2s; }
 #break-panel.loud { box-shadow: 0 0 0 2px #d23b3b inset; }
 #start .levels { flex-wrap: wrap; }

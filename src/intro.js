@@ -1,7 +1,7 @@
 // Level 1 intro: early in the morning the family hurries out to a taxi with their suitcases
 // and drives off to the airport... without Kevin. Then the game starts.
 import * as THREE from 'three';
-import { S } from './house.js?v=20261223132543';
+import { S } from './house.js?v=20261223134635';
 
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
 

@@ -1,7 +1,7 @@
 // Kevin: a small boy in a red sweater, built from simple shapes.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { S, stepTo } from './house.js?v=20261223132543';
+import { S, stepTo } from './house.js?v=20261223134635';
 
 // Small canvas texture with a knitted rib pattern and a bump map, so the
 // sweater and jeans read as fabric instead of plastic.
@@ -26,15 +26,15 @@ const WALK = 3.2;
 const RUN = 5.2;
 const TURN = 3.2; // radians per second
 
-import { LEVEL } from './level.js?v=20261223132543';
+import { LEVEL } from './level.js?v=20261223134635';
 
 export function createKevin(scene) {
   const g = new THREE.Group();
   // matte, clay-like finish
   const m = (c, rough = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness: rough });
-  const skin = m(0xf1c7a3, 0.7), jeans = knit(0x34507e, 0x2a4068, 6), shoe = m(0x3a2418, 0.6), hair = m(LEVEL === 4 ? 0x6b3f1f : 0xd9a640, 0.75);
+  const skin = m(0xf1c7a3, 0.7), jeans = knit(0x34507e, 0x2a4068, 6), shoe = m(0x3a2418, 0.6), hair = m(LEVEL >= 4 ? 0x6b3f1f : 0xd9a640, 0.75);
   // level 4 (a year later): a teal winter jumper with a mustard collar, and darker hair
-  const sweater = LEVEL === 4 ? knit(0x23727a, 0x195a61, 10) : knit(0xc0262d, 0x9c1b22, 10), collar = m(LEVEL === 4 ? 0xe0a83a : 0xf4ecdc, 0.9), sole = m(0xe8e0d2, 0.7);
+  const sweater = LEVEL >= 4 ? knit(0x23727a, 0x195a61, 10) : knit(0xc0262d, 0x9c1b22, 10), collar = m(LEVEL >= 4 ? 0xe0a83a : 0xf4ecdc, 0.9), sole = m(0xe8e0d2, 0.7);
   const part = (geo, mat, x, y, z, parent = g) => {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
@@ -129,6 +129,17 @@ export function createKevin(scene) {
     return true;
   }
 
+  // Walk with velocity (vx, vz). On ice (state.slip) he keeps sliding and only slowly changes course.
+  let vx = 0, vz = 0;
+  function move(wx, wz, dt, colliders) {
+    if (state.slip) { const k = Math.min(1, dt * 1.6); vx += (wx - vx) * k; vz += (wz - vz) * k; }
+    else { vx = wx; vz = wz; }
+    if (!vx && !vz) return;
+    // resolve per axis so he slides along walls (and stops when he bumps into one)
+    if (!tryMove(state.x + vx * dt, state.z, colliders)) vx = 0;
+    if (!tryMove(state.x, state.z + vz * dt, colliders)) vz = 0;
+    if (Math.abs(vx) < 0.01 && Math.abs(vz) < 0.01) vx = vz = 0;
+  }
   function update(dt, input, colliders) {
     let moving;
     if (input.world) {
@@ -136,12 +147,10 @@ export function createKevin(scene) {
       const { dx, dz } = input.world;
       moving = dx !== 0 || dz !== 0;
       if (moving) {
-        const speed = input.run ? RUN : WALK;
-        const nx = state.x + dx * speed * dt, nz = state.z + dz * speed * dt;
-        tryMove(nx, state.z, colliders);
-        tryMove(state.x, nz, colliders);
+        const speed = (input.run ? RUN : WALK) * (state.boost || 1);
+        move(dx * speed, dz * speed, dt, colliders);
         phase += dt * (input.run ? 15 : 10);
-      } else phase *= 0.85;
+      } else { phase *= 0.85; move(0, 0, dt, colliders); }
       const target = input.face ?? (moving ? Math.atan2(dx, dz) : state.facing);
       let diff = target - state.facing;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
@@ -151,15 +160,12 @@ export function createKevin(scene) {
     state.facing -= input.turn * TURN * dt;
     moving = input.move !== 0;
     if (moving) {
-      const speed = (input.run ? RUN : WALK) * (input.move < 0 ? 0.6 : 1);
-      const nx = state.x + Math.sin(state.facing) * input.move * speed * dt;
-      const nz = state.z + Math.cos(state.facing) * input.move * speed * dt;
-      // resolve per axis so Kevin slides along walls
-      tryMove(nx, state.z, colliders);
-      tryMove(state.x, nz, colliders);
+      const speed = (input.run ? RUN : WALK) * (input.move < 0 ? 0.6 : 1) * (state.boost || 1);
+      move(Math.sin(state.facing) * input.move * speed, Math.cos(state.facing) * input.move * speed, dt, colliders);
       phase += dt * (input.run ? 15 : 10) * input.move;
     } else {
       phase *= 0.85;
+      move(0, 0, dt, colliders);
     }
     }
     const swing = moving ? Math.sin(phase) * 0.7 : 0;

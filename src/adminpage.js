@@ -1,6 +1,6 @@
 // The admin page: every account with its level and games played, and a button to make
 // someone admin (or not). The database checks that you are an admin for both.
-import * as account from './account.js?v=20261223132543';
+import * as account from './account.js?v=20261223134635';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

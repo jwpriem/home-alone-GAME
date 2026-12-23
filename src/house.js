@@ -4,10 +4,12 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LEVEL } from './level.js?v=20261223132543';
-import * as tex from './textures.js?v=20261223132543';
+import { LEVEL } from './level.js?v=20261223134635';
+import * as tex from './textures.js?v=20261223134635';
 
 export const WALL_H = 3.2;
+// Level 4 is played in the hotel; level 5 starts at its front door and runs through the city.
+const HOTEL = LEVEL === 4 || LEVEL === 5;
 // The whole house is built at this scale: rooms, doors and furniture are 15%
 // bigger than the floor plan numbers below, while Kevin and the burglars keep
 // their size, so there is more room to run around.
@@ -72,7 +74,7 @@ export function stepTo(colliders, x, z, y, f, r) {
   const l = levelAt(x, z, f);
   if (Math.abs(l.y - y) > 0.45) return null;
   // upstairs, the treehouse and the roof only have floor where a room (or a ramp) is: no walking on air
-  if ((l.floor === 1 || l.floor === 2 || LEVEL === 3) && !rampAt(x, z, f) && !roomAt(x, z, l.floor)) return null;
+  if ((l.floor === 1 || l.floor === 2 || LEVEL === 3 || LEVEL === 5) && !rampAt(x, z, f) && !roomAt(x, z, l.floor)) return null;
   for (const c of colliders) {
     if (c.floor === l.floor && !c.burglarOnly && x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) return null;
   }
@@ -122,7 +124,7 @@ const WALLS = [
 // Level 4: Grand Hotel Poolster. The same footprint and grand staircase, but other rooms:
 // a marble lobby with a revolving door, the luggage room, the bar, a service corridor,
 // the kitchen (with the goods lift) and the restaurant; upstairs a corridor with guest rooms.
-if (LEVEL === 4) {
+if (HOTEL) {
   ROOMS.splice(0, ROOMS.length,
     { id: 'lobby', name: 'Lobby', x0: 5, x1: 15, z0: 4, z1: 14, floor: 'marble' },
     { id: 'luggage', name: 'Bagageruimte', x0: 0, x1: 5, z0: 7, z1: 14, floor: 'planks' },
@@ -253,7 +255,7 @@ export function buildHouse(scene, quality = 'high') {
   const snowGround = mesh(groundGeo, std(0xcfd9ea, { roughness: 0.95 }), 10, -0.02, 7, root, false);
   snowGround.rotation.x = -Math.PI / 2;
   snowGround.receiveShadow = true;
-  if (LEVEL !== 4) {
+  if (!HOTEL) {
     const path = mesh(new THREE.PlaneGeometry(1.6, 10), std(0x6f7480, { roughness: 0.9 }), 9.3, -0.01, 19, root, false);
     path.rotation.x = -Math.PI / 2;
     path.receiveShadow = true;
@@ -274,7 +276,7 @@ export function buildHouse(scene, quality = 'high') {
       mesh(new THREE.ConeGeometry(r * s * 0.72, h * s * 0.36, 12), M.snow, 0, (y + h - 0.55) * s, 0, g, false);
     });
   };
-  [[-4, 3, 1.4], [-5, 11, 1.1], [24, 2, 1.3], [25, 12, 1.5], [3, 19, 1.2], [16, 20, 1], [-3, -5, 1.6], [12, -5, 1.3], [22, -4, 1], [-8, 6, 1.2], [6, -7, 1.1]].forEach(p => LEVEL !== 4 && pine(...p));
+  [[-4, 3, 1.4], [-5, 11, 1.1], [24, 2, 1.3], [25, 12, 1.5], [3, 19, 1.2], [16, 20, 1], [-3, -5, 1.6], [12, -5, 1.3], [22, -4, 1], [-8, 6, 1.2], [6, -7, 1.1]].forEach(p => !HOTEL && pine(...p));
   [[-0.9, 2, 1.6], [-0.9, 9, 2.2], [6, -0.9, 1.8], [18, -1, 2]].forEach(([x, z, s]) => {
     const pile = mesh(new THREE.SphereGeometry(s * 0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.snow, x, 0, z, root, false);
     pile.scale.y = 0.4;
@@ -310,7 +312,7 @@ export function buildHouse(scene, quality = 'high') {
   }
 
   // ---------- Walls ----------
-  const paperMat = tex.wallInside(LEVEL === 4 ? 38 : 95);
+  const paperMat = tex.wallInside(HOTEL ? 38 : 95);
   const brickMat = tex.brick();
   for (const k of ['map', 'bumpMap', 'roughnessMap']) brickMat[k].repeat.set(0.625, 1);
   const FACE = { '+x': 0, '-x': 1, '+z': 4, '-z': 5 };
@@ -417,7 +419,7 @@ export function buildHouse(scene, quality = 'high') {
   buildWalls(LEVEL === 2 ? WALLS.map(w => ({ ...w, gaps: w.gaps?.map(g => (g[2] === 'door' ? [g[0], g[1], 'open'] : g)) })) : WALLS);
   const wallAt = (alongX, fixed, along) => walls.find(w => w.alongX === alongX && w.fixed === fixed && along >= w.min && along <= w.max)?.mesh || root;
 
-  if (LEVEL !== 4) {
+  if (!HOTEL) {
   // Wreath on the front door (outside).
   const wreath = new THREE.Group();
   wreath.userData.dynamic = true;
@@ -436,7 +438,7 @@ export function buildHouse(scene, quality = 'high') {
     g.rotation.y = rotY;
     parent.add(g);
   }
-  if (LEVEL !== 4) {
+  if (!HOTEL) {
   painting(0, 1.0, 0.7, 1.4, 1.8, T / 2 + 0.03, 0, wallAt(true, 0, 1.4));
   painting(2, 0.8, 0.6, 6.0, 1.8, T / 2 + 0.03, 0, wallAt(true, 0, 6.0));
   painting(1, 0.6, 0.8, 7 + T / 2 + 0.03, 1.8, 12.6, Math.PI / 2, wallAt(false, 7, 12.6));
@@ -445,7 +447,7 @@ export function buildHouse(scene, quality = 'high') {
   }
 
   const candleGlow = glow(0xffd58a, 5);
-  if (LEVEL !== 4) {
+  if (!HOTEL) {
   // ---------- Living room ----------
   const rugMat = tex.rug();
   const rugMesh = mesh(new THREE.PlaneGeometry(4.2, 3.1), rugMat, 4.2, 0.014, 8.8, root, false);
@@ -633,7 +635,7 @@ export function buildHouse(scene, quality = 'high') {
   // the stairs themselves are walkable (see stepTo); only the banister blocks
   addCollider(10.55, 9.7, 0.12, 5.2);
 
-  if (LEVEL !== 4) {
+  if (!HOTEL) {
   // console table with the phone and a lamp
   const con = group(7.42, 13.0);
   rbox(0.4, 0.05, 0.9, 0.02, M.mahogany, 0, 0.8, 0, con);
@@ -778,7 +780,7 @@ export function buildHouse(scene, quality = 'high') {
   runner.rotation.x = -Math.PI / 2;
   pointLight(0xffd9a0, 6, 9, upY(2.6), 6, { distance: 10 });
 
-  if (LEVEL !== 4) { // level 4 furnishes the hotel further down
+  if (!HOTEL) { // level 4 furnishes the hotel further down
   // Kevin's room: bed with a red blanket, toy chest, desk with a lamp, posters
   const bed = (x, z, rot, w, l, blanket) => {
     const g = group(x, z, rot);
@@ -1343,7 +1345,7 @@ export function buildHouse(scene, quality = 'high') {
   // A marble lobby with a revolving door and a big tree, the luggage room, the bar, a service
   // corridor, the kitchen with the goods lift, the restaurant; upstairs the guest rooms.
   let hotelInfo = null;
-  if (LEVEL === 4) {
+  if (HOTEL) {
     const H = {
       green: std(0x1f4a3a, { roughness: 0.5 }), gold: M.brass, cloth: std(0xf4f1ea, { roughness: 0.8 }),
       velvet: tex.fabric(0x6e1a22), teal: tex.fabric(0x2a5a5a), steel: M.steel, wood: M.mahogany,
@@ -1608,13 +1610,118 @@ export function buildHouse(scene, quality = 'high') {
     hotelInfo = { lift: { x: LIFT.x, z: LIFT.z + 0.05 }, revolve: { x: 9.3, z: 14, wings }, canopy, plan: { x: 5.4, z: 13.4, floor: 1, y: UP + 0.8 } };
   }
 
+  // ================= Level 5: the chase through the city =================
+  // From the hotel's front door: the street, the shopping lane, the park with the ice rink and the
+  // taxi square. The blocks between them are solid; they fade down when they hide the boy.
+  let cityInfo = null;
+  if (LEVEL === 5) {
+    floor = 0; base = root; shadows = true;
+    const concrete = std(0x8a8782, { roughness: 0.95 }), asphalt = std(0x34383f, { roughness: 0.85 });
+    const flat = (w, d, mat, x, z, y = 0.004) => { const m = mesh(new THREE.PlaneGeometry(w, d), mat, x, y, z, root, false); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; return m; };
+    flat(10, 14, std(0x6f6a64, { roughness: 0.95 }), 27, 37); // the shopping lane (cobbles)
+    flat(16, 12, concrete, 2, 68); // the taxi square
+    flat(1.6, 18, concrete, 27, 53, 0.006); flat(28, 1.6, concrete, 13, 60.2, 0.006); flat(1.6, 8, concrete, 2, 64, 0.006); // park paths
+    // snow banks around the edge
+    const bank = (x, z, w, d) => { const b = mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.snow, x, 0, z, root, false); b.scale.set(w / 2, 0.6, d / 2); b.receiveShadow = true; };
+    for (let z = 25; z <= 74; z += 2.6) bank(-7.2, z, 2.4, 3);
+    for (let z = 16; z <= 74; z += 2.6) bank(33.2, z, 2.4, 3);
+    for (let x = -6; x <= 32; x += 2.8) bank(x, 75.2, 3.2, 2.2);
+    // buildings with lit windows; each one fades down when it stands between the camera and the boy
+    const wc = document.createElement('canvas'); wc.width = 128; wc.height = 128;
+    { const x = wc.getContext('2d'); x.fillStyle = '#4a3a36'; x.fillRect(0, 0, 128, 128); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { x.fillStyle = Math.random() < 0.6 ? '#ffd98a' : '#1d2230'; x.fillRect(i * 32 + 8, j * 32 + 8, 16, 18); } }
+    const cityWin = new THREE.CanvasTexture(wc); cityWin.colorSpace = THREE.SRGBColorSpace; cityWin.wrapS = cityWin.wrapT = THREE.RepeatWrapping;
+    const tints = [0xffffff, 0xffd8c8, 0xd8e4ff, 0xe8ffd8];
+    const building = (x0, z0, x1, z1, h, i) => {
+      const w = x1 - x0, d = z1 - z0;
+      const t = cityWin.clone(); t.needsUpdate = true; t.repeat.set(Math.max(w, d) / 3, h / 3);
+      const g = new THREE.Group(); g.userData.dynamic = true; g.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); root.add(g);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, WALL_H, d), new THREE.MeshStandardMaterial({ map: t, color: tints[i % 4], emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.45, roughness: 0.85 }));
+      m.position.y = WALL_H / 2; g.add(m);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.25, d + 0.3), M.snow); roof.position.y = WALL_H; g.add(roof);
+      g.scale.y = h / WALL_H;
+      addCollider((x0 + x1) / 2, (z0 + z1) / 2, w, d, { wall: true });
+      walls.push({ mesh: g, alongX: true, fixed: z0, min: x0, max: x1, fullH: h, h, door: false, floor: 0, box: { x0, x1, z0, z1 } });
+    };
+    [[-6, 30, 4, 44, 6], [4, 30, 13, 44, 7.5], [13, 30, 22, 44, 5.5], [10, 62, 20, 74.5, 6.5], [20, 62, 32, 74.5, 8]].forEach((b, i) => building(...b, i));
+    // shop windows and awnings along the lane
+    const shop = (z, name, color) => {
+      box(0.08, 1.5, 2.4, glow(0xffd9a0, 1.5), 22.05, 0.5, z);
+      box(0.9, 0.1, 2.8, std(color, { roughness: 0.6 }), 22.45, 2.3, z).rotation.z = -0.35;
+      const c = document.createElement('canvas'); c.width = 256; c.height = 48;
+      const x = c.getContext('2d'); x.fillStyle = '#1b1b22'; x.fillRect(0, 0, 256, 48); x.fillStyle = '#ffd98a'; x.font = '900 28px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, 128, 26);
+      const st = new THREE.CanvasTexture(c); st.colorSpace = THREE.SRGBColorSpace;
+      const sg = mesh(new THREE.PlaneGeometry(2.4, 0.45), new THREE.MeshStandardMaterial({ map: st, emissive: 0xffffff, emissiveMap: st, emissiveIntensity: 1 }), 22.07, 2.75, z, root, false);
+      sg.rotation.y = Math.PI / 2;
+    };
+    shop(32.5, 'BAKKER', 0x8e1f26); shop(36, 'SPEELGOED', 0x2c5a3c); shop(39.5, 'BLOEMEN', 0x2f4f8a); shop(42.8, 'KAAS', 0xd9a750);
+    // the park: trees to hide behind, benches, lamps
+    const pine = (x, z, s) => {
+      cyl(0.12 * s, 0.16 * s, 0.8 * s, M.trunk, x, 0, z);
+      [[1.6, 1.6, 0.6], [1.25, 1.35, 1.5], [0.85, 1.1, 2.3], [0.5, 0.8, 2.95]].forEach(([r, h, y]) => {
+        mesh(new THREE.ConeGeometry(r * s, h * s, 12), M.needle, x, (y + h / 2 - 0.4) * s, z);
+        mesh(new THREE.ConeGeometry(r * s * 0.72, h * s * 0.36, 12), M.snow, x, (y + h - 0.55) * s, z, root, false);
+      });
+      addCollider(x, z, 0.9 * s, 0.9 * s, { cover: true });
+    };
+    [[-3, 47, 1.0], [0, 57, 1.1], [-4, 52, 0.8], [22, 47.5, 0.9], [29.5, 57, 1.0], [24, 57.5, 0.8], [5, 59, 0.7], [18.5, 59, 0.8]].forEach(p => pine(...p));
+    const bench = (x, z, rot) => { const g = group(x, z, rot); box(1.6, 0.08, 0.45, std(0x6b4a2e), 0, 0.42, 0, g); box(1.6, 0.4, 0.06, std(0x6b4a2e), 0, 0.5, -0.2, g); [-0.7, 0.7].forEach(sx => box(0.06, 0.42, 0.4, M.black, sx, 0, 0, g)); addCollider(x, z, Math.abs(Math.sin(rot)) > 0.5 ? 0.5 : 1.6, Math.abs(Math.sin(rot)) > 0.5 ? 1.6 : 0.5); };
+    bench(3, 50, Math.PI / 2); bench(21, 55, -Math.PI / 2); bench(12, 45.5, Math.PI);
+    const lampPost5 = std(0x1c1c1c, { metalness: 0.6 });
+    for (const [x, z] of [[22.3, 33], [22.3, 41], [31.6, 37], [8, 45], [17, 60.6], [-5.4, 61], [9.3, 61.5], [-5.4, 47]]) { cyl(0.06, 0.08, 3, lampPost5, x, 0, z); mesh(new THREE.SphereGeometry(0.2, 16, 10), glow(0xffd58a, 4), x, 3.1, z, root, false); }
+    pointLight(0xffd9a0, 6, 27, 3, 37, { distance: 12, outside: true });
+    pointLight(0xcfe6ff, 7, 12, 4, 52.5, { distance: 14, outside: true });
+    pointLight(0xffd9a0, 3, -2, 5, 66, { distance: 12, outside: true });
+    // the ice rink: smooth blue ice with a low white rim and a string of lights
+    const RINK = { x: 12, z: 52.5, rx: 6.5, rz: 4.3 };
+    const ice = mesh(new THREE.CircleGeometry(1, 48), std(0xbfe6ff, { roughness: 0.08, metalness: 0.15 }), RINK.x, 0.01, RINK.z, root, false);
+    ice.rotation.x = -Math.PI / 2; ice.scale.set(RINK.rx, RINK.rz, 1); ice.receiveShadow = true;
+    const rim = mesh(new THREE.TorusGeometry(1, 0.035, 6, 64), M.snow, RINK.x, 0.05, RINK.z, root, false);
+    rim.rotation.x = -Math.PI / 2; rim.scale.set(RINK.rx, RINK.rz, 3);
+    {
+      const grp = new THREE.Group(); grp.userData.dynamic = true; root.add(grp);
+      const geo = new THREE.SphereGeometry(0.07, 8, 6);
+      for (let i = 0; i < 40; i++) {
+        const a = i / 40 * Math.PI * 2, m = glow([0xff4040, 0x40ff70, 0x4da6ff, 0xffd34d][i % 4], 4);
+        mesh(geo, m, RINK.x + Math.cos(a) * (RINK.rx + 0.15), 0.25, RINK.z + Math.sin(a) * (RINK.rz + 0.15), grp, false);
+        twinkles.push({ m, color: m.color.clone(), phase: i * 0.9 });
+      }
+    }
+    // the taxi stand on the square, and a big Christmas tree
+    cyl(0.05, 0.05, 2.6, lampPost5, 4.8, 0, 64.2, root, 8);
+    {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+      const x = c.getContext('2d'); x.fillStyle = '#f2c12e'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#1b1b1b'; x.font = '900 40px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('TAXI', 64, 34);
+      const st = new THREE.CanvasTexture(c); st.colorSpace = THREE.SRGBColorSpace;
+      const sgn = new THREE.MeshStandardMaterial({ map: st, emissive: 0xffffff, emissiveMap: st, emissiveIntensity: 0.9, side: THREE.DoubleSide });
+      mesh(new THREE.PlaneGeometry(0.9, 0.45), sgn, 4.8, 2.6, 64.2, root, false);
+    }
+    for (let x = -5; x <= 9; x += 2) flat(1.2, 0.12, std(0xf2c12e), x, 66.0, 0.008); // yellow kerb paint
+    {
+      const tx = -3, tz = 71.5;
+      cyl(0.2, 0.25, 0.6, M.trunk, tx, 0, tz);
+      [[2.0, 2.0, 0.5], [1.6, 1.8, 1.7], [1.15, 1.5, 2.8], [0.7, 1.1, 3.8]].forEach(([r, h, y]) => mesh(new THREE.ConeGeometry(r, h, 14), M.needle, tx, y + h / 2 - 0.4, tz));
+      mesh(new THREE.OctahedronGeometry(0.3), glow(0xffd34d, 4), tx, 5.0, tz, root, false);
+      addCollider(tx, tz, 2.4, 2.4, { cover: true });
+      const grp = new THREE.Group(); grp.userData.dynamic = true; root.add(grp);
+      const geo = new THREE.SphereGeometry(0.08, 8, 6);
+      for (let i = 0; i < 36; i++) {
+        const y = 0.6 + (i / 36) * 3.6, r = 1.9 * (1 - (y - 0.3) / 4.4), a = i * 2.4, m = glow([0xff4040, 0xffd34d, 0x4da6ff, 0x40ff70][i % 4], 4);
+        mesh(geo, m, tx + Math.cos(a) * r, y, tz + Math.sin(a) * r, grp, false);
+        twinkles.push({ m, color: m.color.clone(), phase: i * 1.7 });
+      }
+    }
+    cityInfo = { rink: RINK, taxi: { x: 1.5, z: 69 }, from: { x: -16, z: 69 } };
+    floor = 0; base = root; shadows = true;
+  }
+
   const drawCalls = mergeStatic(root) + mergeStatic(up) + (roof ? mergeStatic(roof) : 0) + (cellar ? mergeStatic(cellar) : 0);
   // Hand out everything game logic uses in world (scaled) coordinates.
   for (const c of colliders) { c.minX *= S; c.maxX *= S; c.minZ *= S; c.maxZ *= S; }
-  for (const w of walls) { w.fixed *= S; w.min *= S; w.max *= S; }
+  for (const w of walls) { w.fixed *= S; w.min *= S; w.max *= S; if (w.box) for (const k of ['x0', 'x1', 'z0', 'z1']) w.box[k] *= S; }
+  if (cityInfo) { for (const k of ['x', 'z', 'rx', 'rz']) cityInfo.rink[k] *= S; for (const o of [cityInfo.taxi, cityInfo.from]) { o.x *= S; o.z *= S; } }
   if (streetInfo) { const g = streetInfo.garage; for (const k of ['x0', 'x1', 'z0', 'z1']) g[k] *= S; }
   if (hotelInfo) for (const o of [hotelInfo.lift, hotelInfo.revolve, hotelInfo.plan]) { o.x *= S; o.z *= S; if (o.y) o.y *= S; }
-  return { colliders, walls, lights, twinkles, doors, flames, drawCalls, upper: up, root, roof, cellar, pit, zip, street: streetInfo, hotel: hotelInfo };
+  return { colliders, walls, lights, twinkles, doors, flames, drawCalls, upper: up, root, roof, cellar, pit, zip, street: streetInfo, hotel: hotelInfo, city: cityInfo };
 }
 
 // Performance: merge every static mesh that shares a material into one mesh,
@@ -1669,6 +1776,16 @@ if (LEVEL === 3) {
     { id: 'church', name: 'Het kerkje', x0: -8.2, x1: -1.8, z0: 33.8, z1: 42.7 },
     { id: 'garage', name: 'Garage van de buren', x0: 15.3, x1: 20.2, z0: 34.3, z1: 42.7, outside: true },
     { id: 'street', name: 'De straat', x0: -9, x1: 31, z0: 14.4, z1: 44, outside: true },
+  ];
+  AREAS[1] = [];
+}
+if (LEVEL === 5) {
+  // the city: the zones you can run through (the blocks between them are solid)
+  AREAS[0] = [
+    { id: 'street', name: 'Voor het hotel', x0: -6, x1: 32, z0: 14.4, z1: 30, outside: true },
+    { id: 'lane', name: 'De winkelstraat', x0: 22, x1: 32, z0: 30, z1: 44, outside: true },
+    { id: 'park', name: 'Het stadspark', x0: -6, x1: 32, z0: 44, z1: 62, outside: true },
+    { id: 'square', name: 'Het taxiplein', x0: -6, x1: 10, z0: 62, z1: 74.5, outside: true },
   ];
   AREAS[1] = [];
 }

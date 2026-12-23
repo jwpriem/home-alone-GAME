@@ -2,8 +2,8 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { LEVEL } from './level.js?v=20261223132543';
-import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261223132543';
+import { LEVEL } from './level.js?v=20261223134635';
+import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261223134635';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side
@@ -25,6 +25,8 @@ const STUN = {
   soap: { time: 3.5, anim: 'fall', say: ['Zeep?! Glibber!', 'Wie heeft hier gedweild?!'] },
   spin: { time: 4, anim: 'fall', say: ['Ik word duizelig...', 'Rondje, rondje, BOEM!'] },
   bauble: { time: 2, anim: 'fall', say: ['Au! Een kerstbal!', 'Hé! Niet gooien!', 'Rinkel... AU!'] },
+  tip: { time: 3.8, anim: 'fall', say: ['BOEM! Wie zet dat hier neer?!', 'Au, mijn neus!', 'Pfff... onder de dennennaalden!'] },
+  rink: { time: 2.6, anim: 'fall', say: ['Wieee, ijs!', 'Ik heb geen schaatsen aan!', 'Au, mijn stuit!'] },
   snow: { time: 2.2, anim: 'fall', say: ['Brrr!', 'Sneeuw?!', 'Hé, jij!', 'Koud koud koud!'] },
 };
 
@@ -121,11 +123,16 @@ export function createBurglars(scene, nav, doors) {
     Object.assign(defs[0], { door: null, out: { x: 34 * S, z: 27 * S }, in: { x: 29.5 * S, z: 27 * S }, delay: 2, goal: 'front' });
     Object.assign(defs[1], { door: null, out: { x: 34 * S, z: 28.6 * S }, in: { x: 29.5 * S, z: 28.6 * S }, delay: 7, goal: 'garage' });
   }
-  if (LEVEL === 4) {
+  if (LEVEL >= 4) {
     // level 4: back to the hotel, in through the revolving door, looking for the kid
     // two other crooks in this level: lanky Sjaak with a cap and Dirk, short, wide and bald
     Object.assign(defs[0], { name: 'Sjaak', coat: 0x4a3a5e, pants: 0x2b2b33, scarf: 0xe0a83a, hat: null, cap: 0x8a6a40, shape: [0.82, 1.12], crowbar: false, door: null, out: { x: 8.6 * S, z: 20 * S }, in: { x: 9.3 * S, z: 12.0 * S }, delay: 3, enterLine: 'Waar zit dat joch?', lines: ['Daar zit ie!', 'Hebbes, knul!'] });
     Object.assign(defs[1], { name: 'Dirk', coat: 0xd2691e, pants: 0x3a3a46, scarf: 0x2a4a6a, bald: true, shape: [1.22, 0.86], scale: 1.05, crowbar: true, door: null, out: { x: 10.0 * S, z: 21 * S }, in: { x: 9.6 * S, z: 12.2 * S }, delay: 9, enterLine: 'Hij is hier ergens, Sjaak!', lines: ['Daar! Pak hem!', 'Blijf staan, jij!'] });
+  }
+  if (LEVEL === 5) {
+    // level 5: they burst out of the revolving door and run after him; lanky Sjaak is the fastest
+    Object.assign(defs[0], { out: { x: 9.0 * S, z: 13.2 * S }, in: { x: 8.8 * S, z: 16.4 * S }, delay: 0.3, chase: 4.0, enterLine: 'Geef ons plan terug, jij!', lines: ['Hebbes... bijna!', 'Kom hier!'] });
+    Object.assign(defs[1], { out: { x: 9.6 * S, z: 13.2 * S }, in: { x: 10.0 * S, z: 16.6 * S }, delay: 1.8, chase: 3.6, enterLine: 'Wacht op mij, Sjaak!', lines: ['Hijg... daar gaat ie!', 'Ik krijg je wel!'] });
   }
   const list = defs.map(d => {
     const model = buildModel(d);
@@ -229,7 +236,7 @@ export function createBurglars(scene, nav, doors) {
     if (b.trapAt) b.focus = { x: b.trapAt.x, z: b.trapAt.z, floor: b.trapAt.floor, r: 7, t: 22 };
     b.trapAt = null;
     // on the ice slide he keeps sliding the way he was going
-    b.slide = kind === 'slide' || kind === 'sled' || kind === 'cart' ? { dx: Math.sin(b.facing), dz: Math.cos(b.facing), v: 6 } : null;
+    b.slide = kind === 'slide' || kind === 'sled' || kind === 'cart' || kind === 'rink' ? { dx: Math.sin(b.facing), dz: Math.cos(b.facing), v: 6 } : null;
   }
 
   // Into the snow pit: out of the game, like in a cartoon.
@@ -348,10 +355,16 @@ export function createBurglars(scene, nav, doors) {
           b.lastSeen = { ...ctx.whistle };
           b.focus = { ...ctx.whistle, r: 5, t: 15 };
         }
+        // Level 5 is a chase: they always know where he is.
+        if (LEVEL === 5) {
+          if (b.state !== 'chase') say(b, pick(b.lines), 1.6);
+          b.state = 'chase'; b.sus = 0; b.memory = 2.5;
+          b.lastSeen = { x: k.x, z: k.z, floor: k.floor };
+        }
         // Look and listen for Kevin.
         // They need a moment to notice Kevin (faster when he is close),
         // so a quick dash through the edge of a cone is not instantly fatal.
-        const sees = canSee(b, k);
+        const sees = LEVEL !== 5 && canSee(b, k);
         if (sees && b.state !== 'chase') {
           const d = Math.hypot(k.x - b.x, k.z - b.z);
           if (b.sus === 0) say(b, '?', 0.8);
@@ -363,7 +376,7 @@ export function createBurglars(scene, nav, doors) {
           b.sus = 0;
           b.lastSeen = { x: k.x, z: k.z, floor: k.floor };
           b.memory = 2.5;
-        } else if (ctx.noise > 60 && b.state !== 'chase' && Math.hypot(k.x - b.x, k.z - b.z) < 14) {
+        } else if (LEVEL !== 5 && ctx.noise > 60 && b.state !== 'chase' && Math.hypot(k.x - b.x, k.z - b.z) < 14) {
           if (b.state !== 'listen') { say(b, 'Wat was dat?', 1.6); b.path = []; }
           b.state = 'listen';
           b.lastSeen = { x: k.x, z: k.z, floor: k.floor };
@@ -484,5 +497,5 @@ export function createBurglars(scene, nav, doors) {
     list.forEach(b => { b.cone.visible = false; b.body.visible = false; b.flame.visible = false; b.g.rotation.x = 0; });
   }
 
-  return { list, update, reset, blind, snowball, knock };
+  return { list, update, reset, blind, snowball, knock, stun };
 }

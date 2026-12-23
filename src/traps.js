@@ -1,7 +1,7 @@
 // Traps from the film: what they are, how they look, and where they may go.
 import * as THREE from 'three';
-import { LEVEL } from './level.js?v=20261223132543';
-import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261223132543';
+import { LEVEL } from './level.js?v=20261223134635';
+import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261223134635';
 // what to tell the player: a key on a keyboard, a button on a tablet
 const PRESS = () => (document.body.classList.contains('touch') ? 'Tik op Zet val' : 'Druk op E');
 
@@ -31,6 +31,7 @@ if (LEVEL === 4) {
     { id: 'kitchen', name: 'de keukendeur', label: 'Keukendeur', fits: 'zeepsop', x: 14.2 * S, z: 6.1 * S, floor: 0 },
   );
 }
+if (LEVEL === 5) SPOTS.length = 0; // level 5: out in the city, every trap goes anywhere
 for (const s of SPOTS) s.y = floorY(s.floor);
 
 export const TRAPS = [
@@ -65,8 +66,19 @@ if (LEVEL === 4) {
   );
 }
 
+if (LEVEL === 5) {
+  TRAPS.splice(0, TRAPS.length,
+    { id: 'cars', name: 'Speelgoedautootjes', count: 3, tip: 'Overal op straat. Leg ze voor de draaideur, daar komen ze zo uit!' },
+    { id: 'balls', name: 'Kerstballen', count: 3, tip: 'Overal op straat. Au!' },
+    { id: 'lights', name: 'Kerstlampjes', count: 2, tip: 'Een struikeldraad van kerstlampjes. Overal op straat of de stoep.' },
+    { id: 'sled', name: 'Slee', count: 2, tip: 'Wie op de slee stapt, glijdt een eind door. Overal op straat.' },
+  );
+}
+
 // Small inline SVG icons for the trap bar.
 export const ICONS = {
+  tip: '<svg viewBox="0 0 40 40"><path d="M6 34 L30 20 L26 12 L4 26z" fill="#1d4a32"/><rect x="26" y="14" width="10" height="6" rx="2" fill="#8e1f26" transform="rotate(-30 31 17)"/><path d="M4 36 H36" stroke="#f1f5fb" stroke-width="3"/></svg>',
+  rink: '<svg viewBox="0 0 40 40"><ellipse cx="20" cy="25" rx="17" ry="9" fill="#bfe6ff"/><path d="M9 24 q5 -4 10 0 t10 0" stroke="#fff" stroke-width="2" fill="none"/></svg>',
   cars: '<svg viewBox="0 0 40 40"><rect x="5" y="17" width="30" height="11" rx="3" fill="#d23b3b"/><rect x="11" y="11" width="16" height="8" rx="2" fill="#f2a93b"/><circle cx="12" cy="29" r="4" fill="#1b1b1b"/><circle cx="28" cy="29" r="4" fill="#1b1b1b"/></svg>',
   balls: '<svg viewBox="0 0 40 40"><rect x="17" y="5" width="6" height="5" fill="#d9b25a"/><circle cx="20" cy="23" r="13" fill="#2f8fd8"/><circle cx="15" cy="18" r="4" fill="#bfe3ff"/></svg>',
   ice: '<svg viewBox="0 0 40 40"><ellipse cx="20" cy="24" rx="16" ry="9" fill="#bfe6ff"/><path d="M10 22l8-3M22 27l7-4" stroke="#fff" stroke-width="2"/></svg>',
@@ -395,7 +407,7 @@ export function createTrapManager(scene, colliders) {
       if (g.ok) return { text: `Hier mag het ook, maar het best leg je hem op een blauwe plek vlak voor de kuil. ${PRESS()} om hem hier te leggen.`, ok: true };
       if (near) return { text: 'Volg de gele pijl naar een blauwe plek vlak voor de sneeuwkuil.', ok: false };
     }
-    if (g.ok) return { text: `De ring voor ${LEVEL === 4 ? 'je voeten' : 'Kevin'} is groen: ${PRESS()[0].toLowerCase() + PRESS().slice(1)} om de val hier neer te leggen.`, ok: true };
+    if (g.ok) return { text: `De ring voor ${LEVEL >= 4 ? 'je voeten' : 'Kevin'} is groen: ${PRESS()[0].toLowerCase() + PRESS().slice(1)} om de val hier neer te leggen.`, ok: true };
     return { text: `De ring is rood: ${g.why.toLowerCase()} Loop naar een open stuk vloer.`, ok: false };
   }
 

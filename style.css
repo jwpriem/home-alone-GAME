@@ -291,3 +291,9 @@ body.night.level3 #break-panel { display: block; }
 #intro-caption.show { animation: fade-in 0.7s ease; }
 #intro-skip { position: absolute; right: 22px; top: calc(11vh + 16px); z-index: 1; pointer-events: auto; font: 800 15px Nunito, sans-serif; color: var(--ivory); background: rgba(13, 26, 46, 0.7); border: 1px solid var(--line); border-radius: 999px; padding: 9px 16px; cursor: pointer; }
 body.cinema #start, body.cinema #hud { display: none; }
+
+/* intro close-up: a comic speech bubble above his head */
+#intro-bubble { position: absolute; transform: translate(-50%, -100%); margin: 0; max-width: min(80vw, 420px); padding: 14px 22px; background: #fffdf4; color: #1b1b22; border: 3px solid #1b1b22; border-radius: 26px; font: 900 clamp(20px, 3vw, 32px) Nunito, sans-serif; text-align: center; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+#intro-bubble::after { content: ''; position: absolute; left: 50%; bottom: -18px; transform: translateX(-50%); border: 12px solid transparent; border-top: 16px solid #1b1b22; border-bottom: 0; }
+#intro-bubble.show { animation: bubble-pop 0.35s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes bubble-pop { from { transform: translate(-50%, -100%) scale(0.3); opacity: 0; } to { transform: translate(-50%, -100%) scale(1); opacity: 1; } }

@@ -3,18 +3,18 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVEL, MAX_LEVEL } from './level.js?v=20261220202327';
-import * as account from './account.js?v=20261220202327';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261220202327';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261220202327';
-import { createNav } from './nav.js?v=20261220202327';
-import { createBurglars } from './burglars.js?v=20261220202327';
-import { createKevin } from './kevin.js?v=20261220202327';
-import { createSnowballs } from './snow.js?v=20261220202327';
-import { createStreet } from './street.js?v=20261220202327';
-import { createIntro } from './intro.js?v=20261220202327';
-import { setupTouch } from './touch.js?v=20261220202327';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261220202327';
+import { LEVEL, MAX_LEVEL } from './level.js?v=20261223103322';
+import * as account from './account.js?v=20261223103322';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261223103322';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261223103322';
+import { createNav } from './nav.js?v=20261223103322';
+import { createBurglars } from './burglars.js?v=20261223103322';
+import { createKevin } from './kevin.js?v=20261223103322';
+import { createSnowballs } from './snow.js?v=20261223103322';
+import { createStreet } from './street.js?v=20261223103322';
+import { createIntro } from './intro.js?v=20261223103322';
+import { setupTouch } from './touch.js?v=20261223103322';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261223103322';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -388,22 +388,30 @@ function start() {
   }
   beginPrep();
 }
-let intro = null;
+let intro = null, camLow = 0;
 function endIntro() {
   if (phase !== 'intro') return;
   intro.dispose();
   intro = null;
   $('intro').hidden = true;
+  $('intro-bubble').hidden = true;
+  kevin.state.react = 0;
   document.body.classList.remove('cinema');
   beginPrep();
 }
 function updateIntro(dt) {
   if (phase !== 'intro') return null;
-  const r = intro.update(dt);
+  const r = intro.update(dt, kevin.state, camAngle);
   if ($('intro-caption').textContent !== r.caption) {
     $('intro-caption').textContent = r.caption;
     $('intro-caption').classList.remove('show'); void $('intro-caption').offsetWidth; $('intro-caption').classList.add('show');
   }
+  $('intro-caption').hidden = !r.caption;
+  kevin.state.react = r.react;
+  if (r.close) kevin.state.facing = camAngle; // look straight into the camera
+  const bub = $('intro-bubble');
+  if (bub.textContent !== r.bubble) { bub.textContent = r.bubble; bub.classList.remove('show'); void bub.offsetWidth; bub.classList.add('show'); }
+  bub.hidden = !r.bubble;
   if (r.done) { endIntro(); return null; }
   return r;
 }
@@ -1170,7 +1178,7 @@ function updateWalls(dt) {
   for (const w of house.walls) {
     const inFront = w.floor === floor && (w.alongX ? w.fixed > z + 0.3 : w.fixed > x + 0.3);
     // on the title screen the whole house is a dollhouse with low walls
-    const target = (phase === 'title' || phase === 'intro') ? Math.min(w.fullH, 1.1) : camMode !== 'top' ? w.fullH : inFront ? LOW : w.fullH;
+    const target = camLow > 0.3 ? Math.min(w.fullH, 0.35) : (phase === 'title' || phase === 'intro') ? Math.min(w.fullH, 1.1) : camMode !== 'top' ? w.fullH : inFront ? LOW : w.fullH;
     const before = w.h;
     w.h += (target - w.h) * Math.min(1, dt * 8);
     if (Math.abs(w.h - target) < 0.005) w.h = target;
@@ -1352,14 +1360,22 @@ function frame() {
   const title = phase === 'title' || phase === 'intro';
   if (title || camMode === 'top') {
     cam = camera;
-    const want = cine ? 11 : title ? 19 * S : 13;
+    const want = cine ? (cine.close ? 1.6 : 11) : title ? 19 * S : 13;
     if (Math.abs(viewSize - want) > 0.01 && !zoomed) { viewSize += (want - viewSize) * Math.min(1, rawDt * 2); fitCameras(); }
-    const focus = cine ? (cine.focus || new THREE.Vector3(kevin.state.x, 0.6, kevin.state.z)) : title ? new THREE.Vector3(10 * S, 0, (LEVEL === 3 ? 30 : 7) * S) : new THREE.Vector3(kevin.state.x, kevin.state.y + 0.6, kevin.state.z);
-    camTarget.lerp(focus, Math.min(1, rawDt * (cine ? 1.5 : title ? 1 : 5)));
+    const focus = cine ? (cine.focus || new THREE.Vector3(kevin.state.x, cine.close ? 1.15 : 0.6, kevin.state.z)) : title ? new THREE.Vector3(10 * S, 0, (LEVEL === 3 ? 30 : 7) * S) : new THREE.Vector3(kevin.state.x, kevin.state.y + 0.6, kevin.state.z);
+    camTarget.lerp(focus, Math.min(1, rawDt * (cine ? (cine.close ? 3 : 1.5) : title ? 1 : 5)));
     const ang = CAM_BASE + (title ? Math.sin(t * 0.12) * 0.35 : 0);
     camAngle += (ang - camAngle) * Math.min(1, rawDt * 2);
-    camera.position.set(camTarget.x + Math.sin(camAngle) * 19.8, camTarget.y + 17, camTarget.z + Math.cos(camAngle) * 19.8);
+    camLow += ((cine && cine.close ? 1 : 0) - camLow) * Math.min(1, rawDt * 2);
+    camera.position.set(camTarget.x + Math.sin(camAngle) * 19.8, camTarget.y + 17 - camLow * 12, camTarget.z + Math.cos(camAngle) * 19.8);
     camera.lookAt(camTarget);
+    if (cine && cine.bubble) {
+      // keep the speech bubble next to his head
+      const p = new THREE.Vector3(kevin.state.x, kevin.state.y + 1.45, kevin.state.z).project(camera);
+      const b = $('intro-bubble');
+      b.style.left = `${(p.x * 0.5 + 0.5) * innerWidth}px`;
+      b.style.top = `${(-p.y * 0.5 + 0.5) * innerHeight}px`;
+    }
   } else {
     cam = pcam;
     const k = kevin.state;

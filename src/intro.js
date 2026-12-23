@@ -1,7 +1,7 @@
 // Level 1 intro: early in the morning the family hurries out to a taxi with their suitcases
 // and drives off to the airport... without Kevin. Then the game starts.
 import * as THREE from 'three';
-import { S } from './house.js?v=20261220202327';
+import { S } from './house.js?v=20261223103322';
 
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
 
@@ -66,17 +66,24 @@ export function createIntro(scene) {
     return { ...p, start: 0.6 + i * 0.75, path: [{ x: door.x, z: 23.4 * S }, { x: TX - 1.2 + (i % 3) * 0.9, z: TZ - 1.15 }], done: false, phase: i };
   });
 
+  // a warm light on his face for the close-up
+  const faceLight = new THREE.PointLight(0xffe0b0, 0, 4, 1.5);
+  root.add(faceLight);
+
   let t = 0, taxiV = 0;
   const caption = [
     [0, 'Kerstvakantie. Vroeg in de ochtend vertrekt de hele familie naar het vliegveld...'],
     [5.5, 'Snel, snel! Iedereen in de taxi, we missen het vliegtuig!'],
     [9.5, '...maar ze zijn iemand vergeten.'],
-    [12, 'Kevin is alleen thuis. En vanavond komen er inbrekers!'],
+    [12, 'Kevin is helemaal alleen thuis.'],
+    [13.6, ''],
+    [18, 'En vanavond komen er inbrekers!'],
   ];
-  const DUR = 15;
+  const DUR = 20.5;
+  const CLOSE = [13.4, 18]; // close-up on his face with a speech bubble
 
   // Returns what the camera should look at and the caption to show; done when it is over.
-  function update(dt) {
+  function update(dt, kev, camAngle) {
     t += dt;
     for (const p of fam) {
       if (t < p.start || p.done) continue;
@@ -93,7 +100,11 @@ export function createIntro(scene) {
     if (t > 9 && fam.every(p => p.done)) { taxiV = Math.min(14, taxiV + dt * 6); taxi.position.x += taxiV * dt; }
     const cap = caption.filter(c => t >= c[0]).pop()[1];
     const focus = t < 12 ? new THREE.Vector3(Math.min(taxi.position.x, 16 * S), 0, 20 * S) : null; // null: look at Kevin
-    return { focus, caption: cap, done: t >= DUR };
+    const close = t >= CLOSE[0] && t < CLOSE[1];
+    faceLight.intensity += ((close ? 6 : 0) - faceLight.intensity) * Math.min(1, dt * 3);
+    if (kev) faceLight.position.set(kev.x + Math.sin(camAngle) * 1.2, kev.y + 1.6, kev.z + Math.cos(camAngle) * 1.2);
+    const react = close ? Math.min(1, (t - CLOSE[0] - 0.4) / 0.5) : 0;
+    return { focus, caption: cap, done: t >= DUR, close, react: Math.max(0, react), bubble: close && t >= CLOSE[0] + 0.9 ? 'I made my family disappear?!' : '' };
   }
   function dispose() { scene.remove(root); }
   return { update, dispose };

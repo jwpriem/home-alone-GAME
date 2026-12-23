@@ -1,7 +1,7 @@
 // Kevin: a small boy in a red sweater, built from simple shapes.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { S, stepTo } from './house.js?v=20261220202327';
+import { S, stepTo } from './house.js?v=20261223103322';
 
 // Small canvas texture with a knitted rib pattern and a bump map, so the
 // sweater and jeans read as fabric instead of plastic.
@@ -88,16 +88,22 @@ export function createKevin(scene) {
     [0, 0.2, 0, 0.1], [-0.1, 0.16, -0.12, 0.1], [0.1, 0.16, -0.12, 0.1], [0, 0.05, -0.18, 0.11], [0.06, 0.17, 0.08, 0.07]];
   for (const [x, y, z, r] of tufts) part(new THREE.SphereGeometry(r, 12, 10), hair, x, y, z, head);
   // face: eyes with a highlight, eyebrows, little nose and a mouth
+  const brows = [];
   const dark = m(0x1d1a1a, 0.4), white = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [-1, 1].forEach(s => {
     part(new THREE.SphereGeometry(0.03, 12, 10), dark, s * 0.072, 0.015, 0.18, head);
     part(new THREE.SphereGeometry(0.009, 6, 5), white, s * 0.072 + 0.01, 0.027, 0.207, head);
     const brow = part(new THREE.CapsuleGeometry(0.009, 0.045, 2, 6), m(0xa9772a), s * 0.075, 0.075, 0.185, head);
     brow.rotation.z = Math.PI / 2 + s * 0.15;
+    brows.push(brow);
   });
   part(new THREE.SphereGeometry(0.025, 10, 8), m(0xeab08e, 0.7), 0, -0.025, 0.2, head);
   const mouth = part(new THREE.TorusGeometry(0.035, 0.009, 6, 12, Math.PI), m(0x9a3b3b, 0.6), 0, -0.075, 0.185, head);
   mouth.rotation.z = Math.PI;
+  // a round open mouth for the surprised face in the intro close-up
+  const oMouth = part(new THREE.SphereGeometry(0.03, 12, 10), m(0x5a1e22, 0.6), 0, -0.08, 0.19, head);
+  oMouth.scale.set(1, 1.25, 0.4);
+  oMouth.visible = false;
   // rosy cheeks
   [-1, 1].forEach(s => part(new THREE.SphereGeometry(0.035, 10, 8), m(0xf0a090, 0.8), s * 0.12, -0.04, 0.15, head).scale.set(1, 0.7, 0.4));
 
@@ -161,6 +167,16 @@ export function createKevin(scene) {
     g.position.set(state.x, state.y + (moving ? Math.abs(Math.sin(phase)) * 0.04 : 0), state.z);
     g.rotation.y = state.facing;
     head.rotation.y = moving ? 0 : Math.sin(performance.now() / 900) * 0.25;
+    // intro close-up: a baffled shrug, palms up, eyebrows high and mouth wide open
+    const r = state.react || 0;
+    oMouth.visible = r > 0.3; mouth.visible = !oMouth.visible;
+    for (const b of brows) b.position.y = 0.075 + r * 0.03;
+    if (r > 0) {
+      const wob = Math.sin(performance.now() / 160) * 0.06 * r;
+      armL.rotation.set(-0.9 * r, 0, -1.0 * r - wob);
+      armR.rotation.set(-0.9 * r, 0, 1.0 * r + wob);
+      head.rotation.set(-0.12 * r, 0, Math.sin(performance.now() / 420) * 0.12 * r);
+    } else { armL.rotation.z = armR.rotation.z = 0; head.rotation.x = head.rotation.z = 0; }
   }
 
   return { group: g, state, update };

@@ -2,8 +2,8 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { LEVEL } from './level.js?v=20261223103322';
-import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261223103322';
+import { LEVEL } from './level.js?v=20261223110305';
+import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261223110305';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side
@@ -21,6 +21,9 @@ const STUN = {
   garage: { time: 5, anim: 'fall', say: ['BONK! De garagedeur!', 'Mijn hoofd!'] },
   shovel: { time: 7, anim: 'fall', say: ['AU! Een schep!', 'Wie is die ouwe?!'] },
   plow: { time: 4, anim: 'fall', say: ['Een sneeuwschuiver!', 'Bah, sneeuw in mijn nek!'] },
+  cart: { time: 3.5, anim: 'fall', say: ['Wieee, een bagagekar!', 'Remmen! REMMEN!'] },
+  soap: { time: 3.5, anim: 'fall', say: ['Zeep?! Glibber!', 'Wie heeft hier gedweild?!'] },
+  spin: { time: 4, anim: 'fall', say: ['Ik word duizelig...', 'Rondje, rondje, BOEM!'] },
   snow: { time: 2.2, anim: 'fall', say: ['Brrr!', 'Sneeuw?!', 'Hé, jij!', 'Koud koud koud!'] },
 };
 
@@ -108,6 +111,11 @@ export function createBurglars(scene, nav, doors) {
     // level 3: they come down the street from the east and go for the neighbours' house
     Object.assign(defs[0], { door: null, out: { x: 34 * S, z: 27 * S }, in: { x: 29.5 * S, z: 27 * S }, delay: 2, goal: 'front' });
     Object.assign(defs[1], { door: null, out: { x: 34 * S, z: 28.6 * S }, in: { x: 29.5 * S, z: 28.6 * S }, delay: 7, goal: 'garage' });
+  }
+  if (LEVEL === 4) {
+    // level 4: back to the hotel, in through the revolving door, looking for the kid
+    Object.assign(defs[0], { door: null, out: { x: 8.6 * S, z: 20 * S }, in: { x: 9.3 * S, z: 12.0 * S }, delay: 3, enterLine: 'Waar zit dat joch?' });
+    Object.assign(defs[1], { door: null, out: { x: 10.0 * S, z: 21 * S }, in: { x: 9.6 * S, z: 12.2 * S }, delay: 9, enterLine: 'Hij is hier ergens, Harry!' });
   }
   const list = defs.map(d => {
     const model = buildModel(d);
@@ -211,7 +219,7 @@ export function createBurglars(scene, nav, doors) {
     if (b.trapAt) b.focus = { x: b.trapAt.x, z: b.trapAt.z, floor: b.trapAt.floor, r: 7, t: 22 };
     b.trapAt = null;
     // on the ice slide he keeps sliding the way he was going
-    b.slide = kind === 'slide' || kind === 'sled' ? { dx: Math.sin(b.facing), dz: Math.cos(b.facing), v: 6 } : null;
+    b.slide = kind === 'slide' || kind === 'sled' || kind === 'cart' ? { dx: Math.sin(b.facing), dz: Math.cos(b.facing), v: 6 } : null;
   }
 
   // Into the snow pit: out of the game, like in a cartoon.
@@ -249,8 +257,14 @@ export function createBurglars(scene, nav, doors) {
 
   // Knocked over by something in the street (garage door, shovel, snowplow).
   function knock(b, kind) {
-    if (b.state === 'stunned' || b.state === 'pit' || b.state === 'waiting' || b.state === 'enter') return false;
+    if (b.state === 'stunned' || b.state === 'pit' || b.state === 'waiting' || (b.state === 'enter' && kind !== 'spin')) return false;
+    const entering = b.state === 'enter';
     stun(b, kind);
+    if (kind === 'spin') {
+      // the revolving door flings him back out onto the street; then he has to come in again
+      b.x = (9.3 + (Math.random() - 0.5)) * S; b.z = 16.4 * S; b.y = 0; b.floor = 0;
+      b.reenter = true;
+    } else if (entering) b.reenter = true;
     return true;
   }
 
@@ -280,7 +294,7 @@ export function createBurglars(scene, nav, doors) {
       }
 
       if (b.state === 'waiting') {
-        if ((b.wait -= dt) <= 0) { b.state = 'enter'; b.body.visible = true; say(b, b.name === 'Harry' ? 'Hier woont een rijke familie...' : 'Achterdeur, Harry!', 2.5); }
+        if ((b.wait -= dt) <= 0) { b.state = 'enter'; b.body.visible = true; say(b, b.enterLine || (b.name === 'Harry' ? 'Hier woont een rijke familie...' : 'Achterdeur, Harry!'), 2.5); }
       } else if (b.state === 'enter') {
         walking = true;
         const door = b.door && doors[b.door];
@@ -304,7 +318,8 @@ export function createBurglars(scene, nav, doors) {
           const l = levelAt(b.x, b.z, b.floor);
           b.y = l.y; b.floor = l.floor;
         }
-        if (b.stunT <= 0) {
+        if (b.stunT <= 0 && b.reenter) { b.state = 'enter'; b.reenter = false; }
+        else if (b.stunT <= 0) {
           b.state = 'search';
           if (b.revenge) { b.state = 'listen'; b.lastSeen = b.revenge; b.path = []; b.revenge = null; }
           b.flame.visible = false;
@@ -402,7 +417,7 @@ export function createBurglars(scene, nav, doors) {
       // Traps under his feet.
       if (b.state !== 'waiting' && b.state !== 'stunned') {
         for (const p of [...ctx.traps.placed]) {
-          const reach = p.type === 'torch' ? 1.1 : p.type === 'paint' ? 0.8 : 0.55;
+          const reach = p.type === 'torch' ? 1.1 : p.type === 'paint' ? 0.8 : p.type === 'cart' ? 0.8 : 0.55;
           if (Math.hypot(p.x - b.x, p.z - b.z) < reach && Math.abs((p.y || 0) - b.y) < 1.2) {
             b.trapAt = { x: p.x, z: p.z, floor: p.floor ?? b.floor };
             stun(b, p.type);
@@ -455,7 +470,7 @@ export function createBurglars(scene, nav, doors) {
   }
 
   function reset() {
-    list.forEach(b => Object.assign(b, { x: b.out.x, z: b.out.z, floor: b.floor0, y: floorY(b.floor0), sus: 0, facing: 0, state: 'waiting', wait: b.delay, path: [], focus: null, slide: null, bubble: '', bubbleT: 0, hits: 0, stunT: 0 }));
+    list.forEach(b => Object.assign(b, { x: b.out.x, z: b.out.z, floor: b.floor0, y: floorY(b.floor0), sus: 0, facing: 0, state: 'waiting', wait: b.delay, path: [], focus: null, slide: null, bubble: '', bubbleT: 0, hits: 0, stunT: 0, reenter: false }));
     list.forEach(b => { b.cone.visible = false; b.body.visible = false; b.flame.visible = false; b.g.rotation.x = 0; });
   }
 

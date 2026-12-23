@@ -276,6 +276,8 @@ body.dark #scene { filter: saturate(0.7); }
 
 body:not(.level3) .level3-only { display: none !important; }
 body.level3 .not-level3 { display: none !important; }
+body:not(.level4) .level4-only { display: none !important; }
+body.level4 .not-level4 { display: none !important; }
 #break-fill { height: 100%; width: 0; background: linear-gradient(90deg, #f2a93b, #d23b3b); border-radius: inherit; transition: width 0.2s; }
 #break-panel.loud { box-shadow: 0 0 0 2px #d23b3b inset; }
 #start .levels { flex-wrap: wrap; }
@@ -293,7 +295,7 @@ body.night.level3 #break-panel { display: block; }
 body.cinema #start, body.cinema #hud { display: none; }
 
 /* intro close-up: a comic speech bubble above his head */
-#intro-bubble { position: absolute; transform: translate(-50%, -100%); margin: 0; max-width: min(80vw, 420px); padding: 14px 22px; background: #fffdf4; color: #1b1b22; border: 3px solid #1b1b22; border-radius: 26px; font: 900 clamp(20px, 3vw, 32px) Nunito, sans-serif; text-align: center; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
-#intro-bubble::after { content: ''; position: absolute; left: 50%; bottom: -18px; transform: translateX(-50%); border: 12px solid transparent; border-top: 16px solid #1b1b22; border-bottom: 0; }
-#intro-bubble.show { animation: bubble-pop 0.35s cubic-bezier(.3, 1.6, .5, 1); }
+#intro .intro-bubble { position: absolute; transform: translate(-50%, -100%); margin: 0; max-width: min(80vw, 420px); padding: 14px 22px; background: #fffdf4; color: #1b1b22; border: 3px solid #1b1b22; border-radius: 26px; font: 900 clamp(20px, 3vw, 32px) Nunito, sans-serif; text-align: center; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+#intro .intro-bubble::after { content: ''; position: absolute; left: 50%; bottom: -18px; transform: translateX(-50%); border: 12px solid transparent; border-top: 16px solid #1b1b22; border-bottom: 0; }
+#intro .intro-bubble.show { animation: bubble-pop 0.35s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes bubble-pop { from { transform: translate(-50%, -100%) scale(0.3); opacity: 0; } to { transform: translate(-50%, -100%) scale(1); opacity: 1; } }

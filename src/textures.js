@@ -273,3 +273,57 @@ export function painting(kind) {
   });
   return new THREE.MeshStandardMaterial({ map: tex(c, true), roughness: 0.55 });
 }
+
+// ---------- Level 4: polished marble (the hotel lobby) and a deep red hotel carpet ----------
+export function marble(w, d) {
+  return pbr({
+    w: 256, h: 256, rx: w / 3, ry: d / 3, bumpScale: 0.6,
+    color(g, s) {
+      const q = s / 2;
+      for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
+        g.fillStyle = (x + y) % 2 ? '#3d6a5c' : '#efe8da';
+        g.fillRect(x * q, y * q, q, q);
+      }
+      // soft veins
+      const r = rng(7);
+      for (let i = 0; i < 18; i++) {
+        g.strokeStyle = `rgba(${r() < 0.5 ? '160,150,130' : '90,120,110'}, 0.35)`;
+        g.lineWidth = 1 + r() * 2;
+        g.beginPath();
+        let x = r() * s, y = r() * s;
+        g.moveTo(x, y);
+        for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 80; y += (r() - 0.3) * 60; g.lineTo(x, y); }
+        g.stroke();
+      }
+      // a thin brass inlay between the tiles
+      g.strokeStyle = '#b8893a'; g.lineWidth = 3;
+      for (let i = 0; i <= 2; i++) { g.beginPath(); g.moveTo(i * q, 0); g.lineTo(i * q, s); g.moveTo(0, i * q); g.lineTo(s, i * q); g.stroke(); }
+    },
+    bump(g, s) {
+      g.fillStyle = '#aaa'; g.fillRect(0, 0, s, s);
+      g.strokeStyle = '#555'; g.lineWidth = 3;
+      for (let i = 0; i <= 2; i++) { g.beginPath(); g.moveTo(i * s / 2, 0); g.lineTo(i * s / 2, s); g.moveTo(0, i * s / 2); g.lineTo(s, i * s / 2); g.stroke(); }
+    },
+    rough(g, s) { g.fillStyle = '#2a2a2a'; g.fillRect(0, 0, s, s); },
+  });
+}
+export function carpet(w, d) {
+  return pbr({
+    w: 256, h: 256, rx: w / 1.6, ry: d / 1.6, bumpScale: 1,
+    color(g, s) {
+      g.fillStyle = '#6e1a22'; g.fillRect(0, 0, s, s);
+      g.strokeStyle = '#c9a050'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(s / 2, 20); g.lineTo(s - 20, s / 2); g.lineTo(s / 2, s - 20); g.lineTo(20, s / 2); g.closePath(); g.stroke();
+      g.fillStyle = '#2a5a48';
+      g.beginPath(); g.arc(s / 2, s / 2, 22, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#c9a050';
+      for (const [x, y] of [[0, 0], [s, 0], [0, s], [s, s]]) { g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2); g.fill(); }
+    },
+    bump(g, s) {
+      const r = rng(3);
+      g.fillStyle = '#888'; g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 2500; i++) { g.fillStyle = r() < 0.5 ? '#999' : '#777'; g.fillRect(r() * s, r() * s, 2, 2); }
+    },
+    rough(g, s) { g.fillStyle = '#f0f0f0'; g.fillRect(0, 0, s, s); },
+  });
+}

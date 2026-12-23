@@ -3,18 +3,19 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVEL, MAX_LEVEL } from './level.js?v=20261223103322';
-import * as account from './account.js?v=20261223103322';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261223103322';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261223103322';
-import { createNav } from './nav.js?v=20261223103322';
-import { createBurglars } from './burglars.js?v=20261223103322';
-import { createKevin } from './kevin.js?v=20261223103322';
-import { createSnowballs } from './snow.js?v=20261223103322';
-import { createStreet } from './street.js?v=20261223103322';
-import { createIntro } from './intro.js?v=20261223103322';
-import { setupTouch } from './touch.js?v=20261223103322';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261223103322';
+import { LEVEL, MAX_LEVEL } from './level.js?v=20261223110305';
+import * as account from './account.js?v=20261223110305';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261223110305';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261223110305';
+import { createNav } from './nav.js?v=20261223110305';
+import { createBurglars } from './burglars.js?v=20261223110305';
+import { createKevin } from './kevin.js?v=20261223110305';
+import { createSnowballs } from './snow.js?v=20261223110305';
+import { createStreet } from './street.js?v=20261223110305';
+import { createIntro } from './intro.js?v=20261223110305';
+import { createIntro4 } from './intro4.js?v=20261223110305';
+import { setupTouch } from './touch.js?v=20261223110305';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261223110305';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -26,6 +27,7 @@ renderer.toneMappingExposure = 1.1;
 
 if (LEVEL >= 2) document.body.classList.add('level2');
 if (LEVEL === 3) document.body.classList.add('level3');
+if (LEVEL === 4) document.body.classList.add('level4');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1a2e);
 scene.fog = new THREE.FogExp2(0x0d1a2e, 0.012);
@@ -112,6 +114,7 @@ scene.add(moon, moon.target);
 const house = buildHouse(scene);
 const kevin = createKevin(scene);
 if (LEVEL === 3) Object.assign(kevin.state, { x: 9.3 * S, z: 19 * S, facing: 0 }); // level 3: out on the front path
+if (LEVEL === 4) Object.assign(kevin.state, { x: 7.0 * S, z: 11.8 * S, facing: Math.PI }); // level 4: in the hotel lobby
 
 // Falling snow around (not inside) the house.
 const SNOW = 1800;
@@ -127,10 +130,10 @@ const snowflakes = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0
 scene.add(snowflakes);
 
 // ---------- Game state ----------
-const PREP_TIME = LEVEL === 2 || LEVEL === 3 ? 150 : 180; // seconds until the burglars arrive
+const PREP_TIME = LEVEL >= 2 ? 150 : 180; // seconds until the burglars arrive
 const traps = createTrapManager(scene, house.colliders);
 let phase = 'title'; // title -> prep -> night -> won | lost
-const NIGHT_TIME = LEVEL === 2 ? 210 : LEVEL === 3 ? 180 : 120; // level 1: until the police arrive; level 2: to get them in the pit
+const NIGHT_TIME = LEVEL === 2 ? 210 : LEVEL >= 3 ? 180 : 120; // level 1: until the police arrive; level 2: to get them in the pit
 const nav = createNav(house.colliders);
 const burglars = createBurglars(scene, nav, house.doors);
 const street = LEVEL === 3 ? createStreet(scene, house, nav) : null;
@@ -149,11 +152,11 @@ function addHit(b, type) {
   if (prev !== undefined && nightTime - prev <= 5) { combos++; lastHitAt.delete(b); toast('Combo! +50', true); }
   else lastHitAt.set(b, nightTime);
 }
-const STAR_AT = LEVEL === 2 ? [900, 1600, 2300] : LEVEL === 3 ? [900, 1500, 2100] : [800, 1400, 2000];
+const STAR_AT = LEVEL === 2 || LEVEL === 4 ? [900, 1600, 2300] : LEVEL === 3 ? [900, 1500, 2100] : [800, 1400, 2000];
 function scoreOf(st) {
-  const hitsN = Math.min(st.hits, LEVEL === 2 ? 50 : LEVEL === 3 ? 40 : 11);
+  const hitsN = Math.min(st.hits, LEVEL === 2 ? 50 : LEVEL >= 3 ? 40 : 11);
   let total = hitsN * 100 + Math.min(st.combos, Math.floor(hitsN / 2)) * 50 + st.prep_left * 2;
-  if (st.won) total += 500 + Math.max(0, 300 - 50 * st.spotted) + (LEVEL === 2 ? st.night_left * 3 : 0);
+  if (st.won) total += 500 + Math.max(0, 300 - 50 * st.spotted) + (LEVEL === 2 || LEVEL === 4 ? st.night_left * 3 : 0);
   return total;
 }
 let paused = false;
@@ -369,7 +372,7 @@ function updateTimer(dt) {
   $('timer-fill').style.width = `${(1 - timeLeft / total) * 100}%`;
   $('timer-panel').classList.toggle('hurry', secs <= 10);
   if (secs <= 10 && secs !== lastTick && secs > 0) { lastTick = secs; sfx.tick(); }
-  if (timeLeft <= 0) phase === 'prep' ? arrive() : LEVEL === 2 ? end(false, 'time') : end(true);
+  if (timeLeft <= 0) phase === 'prep' ? arrive() : LEVEL === 2 || LEVEL === 4 ? end(false, 'time') : end(true);
 }
 
 function start() {
@@ -379,9 +382,9 @@ function start() {
   document.body.classList.remove('title');
   $('start').hidden = true;
   // level 1 opens with the family leaving in a taxi
-  if (LEVEL === 1) {
+  if (LEVEL === 1 || LEVEL === 4) {
     phase = 'intro';
-    intro = createIntro(scene);
+    intro = LEVEL === 4 ? createIntro4(scene, { kevin, burglars }) : createIntro(scene);
     $('intro').hidden = false;
     document.body.classList.add('cinema');
     return;
@@ -389,12 +392,13 @@ function start() {
   beginPrep();
 }
 let intro = null, camLow = 0;
+const bubbles = [];
 function endIntro() {
   if (phase !== 'intro') return;
   intro.dispose();
   intro = null;
   $('intro').hidden = true;
-  $('intro-bubble').hidden = true;
+  for (const el of bubbles) el.hidden = true;
   kevin.state.react = 0;
   document.body.classList.remove('cinema');
   beginPrep();
@@ -407,11 +411,8 @@ function updateIntro(dt) {
     $('intro-caption').classList.remove('show'); void $('intro-caption').offsetWidth; $('intro-caption').classList.add('show');
   }
   $('intro-caption').hidden = !r.caption;
-  kevin.state.react = r.react;
+  kevin.state.react = r.react || 0;
   if (r.close) kevin.state.facing = camAngle; // look straight into the camera
-  const bub = $('intro-bubble');
-  if (bub.textContent !== r.bubble) { bub.textContent = r.bubble; bub.classList.remove('show'); void bub.offsetWidth; bub.classList.add('show'); }
-  bub.hidden = !r.bubble;
   if (r.done) { endIntro(); return null; }
   return r;
 }
@@ -421,6 +422,7 @@ function beginPrep() {
   refreshTraps();
   setCamMode('top'); // the angled view from above is the default; V switches
   if (LEVEL === 2) $('goal-text').textContent = 'Zet je vallen in huis, in de kelder en in de tuin. Leg een ijsbaan voor de sneeuwkuil!';
+  if (LEVEL === 4) $('goal-text').textContent = 'Zet je vallen in het hotel. Zeepsop bij de draaideur of de keuken, verfblikken boven aan de grote trap!';
   if (LEVEL === 3) $('goal-text').textContent = 'Zet je vallen op straat, op de weg naar het huis van de buren (overkant). Leg ijs voor hun voordeur en garage!';
   banner(LEVEL >= 2 ? `Level ${LEVEL}` : 'Fase 1', 'Zet je vallen!');
 }
@@ -453,13 +455,18 @@ function arrive() {
     $('goal-text').textContent = 'Houd Harry en Marv weg van het buurhuis tot middernacht. Sneeuwballen (G), de garagedeur (T) en de buurman met de schep helpen je!';
     $('timer-label').textContent = 'Middernacht over';
   }
+  if (LEVEL === 4) {
+    $('goal-text').textContent = 'Pak hun plan uit kamer 13 (boven) en ontsnap door de draaideur! Lift: E in de goederenlift. Draaideur: T.';
+    $('timer-label').textContent = 'Tijd over';
+    spawnPlan();
+  }
   spawnGift(); spawnGift();
   setMusic('night');
-  banner(LEVEL === 3 ? '23:57' : '21:00', LEVEL === 2 ? 'Ze komen via de kelder!' : LEVEL === 3 ? 'Ze komen de straat in!' : 'Daar zijn ze!');
+  banner(LEVEL === 3 ? '23:57' : LEVEL === 4 ? '22:00' : '21:00', LEVEL === 2 ? 'Ze komen via de kelder!' : LEVEL === 3 ? 'Ze komen de straat in!' : LEVEL === 4 ? 'Ze zijn terug in het hotel!' : 'Daar zijn ze!');
 }
 
 const STAR = on => `<svg viewBox="0 0 24 24"><path d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6z" fill="${on ? '#f2a93b' : 'rgba(246,239,226,0.18)'}" stroke="${on ? '#7a4a10' : 'none'}" stroke-width="1"/></svg>`;
-const STREET_HITS = { garage: 'kreeg de garagedeur op zijn hoofd', shovel: 'kreeg een klap met de schep van de buurman', plow: 'werd omvergeduwd door de sneeuwschuiver' };
+const STREET_HITS = { spin: 'werd rondgeslingerd door de draaideur', garage: 'kreeg de garagedeur op zijn hoofd', shovel: 'kreeg een klap met de schep van de buurman', plow: 'werd omvergeduwd door de sneeuwschuiver' };
 const PIT_ICON = '<svg viewBox="0 0 40 40"><ellipse cx="20" cy="26" rx="16" ry="8" fill="#2a3442"/><ellipse cx="20" cy="26" rx="16" ry="8" fill="none" stroke="#f1f5fb" stroke-width="3"/><circle cx="20" cy="17" r="6" fill="#e9b894"/></svg>';
 function end(won, why) {
   phase = won ? 'won' : 'lost';
@@ -468,7 +475,8 @@ function end(won, why) {
   setMusic(null);
   setTension(0);
   $('danger').style.opacity = 0;
-  if (won) { sfx.siren(); setTimeout(sfx.win, 900); startPolice(); } else sfx.lose();
+  if (won && LEVEL === 4) sfx.win();
+  else if (won) { sfx.siren(); setTimeout(sfx.win, 900); startPolice(); } else sfx.lose();
   $('next-btn').hidden = !(won && LEVEL < MAX_LEVEL);
   $('next-btn').textContent = `Naar level ${LEVEL + 1}`;
   $('saved-msg').hidden = true;
@@ -479,7 +487,7 @@ function end(won, why) {
       : `Level ${LEVEL + 1} is vrijgespeeld! Log in op het startscherm om dit te bewaren.`;
     $('saved-msg').hidden = false;
   });
-  const stats = { won, hits: hits.length, combos, prep_left: prepLeft, spotted, night_left: won && LEVEL === 2 ? Math.floor(timeLeft) : 0 };
+  const stats = { won, hits: hits.length, combos, prep_left: prepLeft, spotted, night_left: won && (LEVEL === 2 || LEVEL === 4) ? Math.floor(timeLeft) : 0 };
   const score = scoreOf(stats);
   const stars = STAR_AT.filter(n => score >= n).length;
   $('score').textContent = score;
@@ -492,10 +500,11 @@ function end(won, why) {
     }).catch(e => { console.warn('score', e); showBoard($('end-board'), 'Je score kon niet bewaard worden.'); });
   }
   $('stars').innerHTML = [0, 1, 2].map(i => STAR(i < stars)).join('');
-  $('end-title').textContent = won ? (LEVEL === 2 ? 'Gevangen!' : LEVEL === 3 ? 'Vrolijk kerstfeest!' : 'Gered!') : why === 'time' ? 'Te laat!' : why === 'break' ? 'Ingebroken!' : 'Gepakt!';
+  $('end-title').textContent = won ? (LEVEL === 2 ? 'Gevangen!' : LEVEL === 3 ? 'Vrolijk kerstfeest!' : LEVEL === 4 ? 'Ontsnapt!' : 'Gered!') : why === 'time' ? 'Te laat!' : why === 'break' ? 'Ingebroken!' : 'Gepakt!';
   $('end-sub').textContent = won
-    ? (LEVEL === 2 ? 'Harry en Marv zitten vast in de sneeuwkuil. De politie haalt ze er zo uit.' : LEVEL === 3 ? 'Middernacht! De politie is er, het buurhuis is veilig en de kerkklok luidt.' : 'De politie is er. Harry en Marv worden afgevoerd.')
+    ? (LEVEL === 4 ? 'Je hebt hun plan en bent het hotel uit! Nu weet je precies wat ze met kerst van plan zijn bij het theater...' : LEVEL === 2 ? 'Harry en Marv zitten vast in de sneeuwkuil. De politie haalt ze er zo uit.' : LEVEL === 3 ? 'Middernacht! De politie is er, het buurhuis is veilig en de kerkklok luidt.' : 'De politie is er. Harry en Marv worden afgevoerd.')
     : why === 'break' ? 'Harry en Marv zijn het huis van de buren binnengekomen. Houd ze de volgende keer weg van de deuren!'
+    : why === 'time' && LEVEL === 4 ? 'Te laat: de boeven hebben hun plan weer opgehaald. Wees de volgende keer sneller bij kamer 13!'
     : why === 'time' ? 'De boeven zijn ervandoor gegaan. Lok ze sneller in de sneeuwkuil!' : 'Oei, de inbrekers hebben je te pakken. Probeer het nog eens!';
   $('stat-time').textContent = fmt(Math.floor(nightTime));
   $('stat-hits').textContent = hits.length;
@@ -528,7 +537,7 @@ function setMute(m) {
 setMute(isMuted());
 
 // Comic text that pops up at a spot in the world.
-const POW = { cars: 'SLIP!', balls: 'AUW!', ice: 'GLAD!', torch: 'WOESJ!', paint: 'BONK!', slide: 'WIEE!', lights: 'STRUIKEL!', sled: 'WIEE!' };
+const POW = { cart: 'KARRR!', soap: 'GLIBBER!', cars: 'SLIP!', balls: 'AUW!', ice: 'GLAD!', torch: 'WOESJ!', paint: 'BONK!', slide: 'WIEE!', lights: 'STRUIKEL!', sled: 'WIEE!' };
 function pop(x, y, z, text, size) {
   const el = document.createElement('div');
   el.className = 'pow';
@@ -553,6 +562,7 @@ function isOutside() {
   const k = kevin.state;
   if (LEVEL < 2) return false;
   if (k.floor === 2) return true;
+  if (LEVEL === 4) return k.floor === 0 && !roomAt(k.x, k.z, 0);
   const r = roomAt(k.x, k.z, k.floor);
   return !!r && (r.outside || OUTSIDE.includes(r.id));
 }
@@ -602,6 +612,7 @@ function updateStreet(dt, t) {
   if (breakIn >= 100) end(false, 'break');
 }
 function slamGarage() {
+  if (LEVEL === 4) return spinDoor();
   if (!street || paused || phase !== 'night') { if (street && phase === 'prep') toast('De afstandsbediening werkt pas als de boeven er zijn'); return; }
   const n = street.slamGarage(burglars, onStreetKnock);
   if (n < 0) return sfx.nope();
@@ -620,6 +631,100 @@ function whistle() {
   pop(k.x, k.y + 1.9, k.z, '♪ FIEW-FIEUW!', 'small');
 }
 
+
+// ================= Level 4: the goods lift, the revolving door and the burglars' plan =================
+let liftRide = null, spinCool = 0, spinV = 0.8, planMesh = null, hasPlan = false, outsideHint = 0;
+const nearLift = () => !!house.hotel && Math.hypot(kevin.state.x - house.hotel.lift.x, kevin.state.z - house.hotel.lift.z) < 0.75;
+function startLift() {
+  liftRide = { t: 0, to: kevin.state.floor === 0 ? 1 : 0, switched: false };
+  sfx.click();
+  toast(liftRide.to === 1 ? 'De lift gaat omhoog...' : 'De lift gaat omlaag...');
+}
+function updateLift(dt) {
+  if (!liftRide) return false;
+  const k = kevin.state, L = house.hotel.lift;
+  liftRide.t += dt;
+  Object.assign(k, { x: L.x, z: L.z, facing: Math.PI });
+  if (!liftRide.switched && liftRide.t > 0.6) {
+    liftRide.switched = true;
+    Object.assign(k, { floor: liftRide.to, y: floorY(liftRide.to) });
+    // whoever was after him loses track
+    for (const b of burglars.list) if (b.state === 'chase') { b.memory = 0; b.lastSeen = { x: L.x, z: L.z, floor: 1 - liftRide.to }; }
+  }
+  if (liftRide.t > 1.1) {
+    liftRide = null;
+    sfx.pickup();
+    pop(k.x, k.y + 2, k.z, 'DING!', 'small');
+    // step out of the cage
+    k.z += 0.9;
+  }
+  return true;
+}
+function spinDoor() {
+  if (paused || phase !== 'night') { if (phase === 'prep') toast('De draaideur draait pas hard als de boeven er zijn'); return; }
+  const R = house.hotel.revolve, k = kevin.state;
+  if (k.floor !== 0 || Math.hypot(k.x - R.x, k.z - R.z) > 3) { toast('Ga dicht bij de draaideur staan om hem te laten tollen'); return sfx.nope(); }
+  if (spinCool > 0) return sfx.nope();
+  spinCool = 10;
+  spinV = 16;
+  sfx.whistle?.();
+  let n = 0;
+  for (const b of burglars.list) {
+    if (b.floor !== 0 || Math.hypot(b.x - R.x, b.z - R.z) > 2.4) continue;
+    if (burglars.knock(b, 'spin')) { n++; addHit(b, 'spin'); pop(b.x, b.y + 2.2, b.z, 'ZWIEEER!'); sfx.trap('cars'); shake = 0.3; }
+  }
+  if (!n) toast('De draaideur tolt rond... maar er stond niemand in.');
+  else toast(n > 1 ? 'Allebei de straat op geslingerd!' : 'Rondgeslingerd, de straat op!', true);
+}
+function spawnPlan() {
+  const P = house.hotel.plan;
+  const g = new THREE.Group();
+  const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.55, 12), new THREE.MeshStandardMaterial({ color: 0x3b6fb8, emissive: 0x1d3a70, emissiveIntensity: 0.6, roughness: 0.6 }));
+  roll.rotation.z = Math.PI / 2;
+  roll.position.y = 0.12;
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 6, 14), new THREE.MeshBasicMaterial({ color: 0xff4040 }));
+  band.rotation.y = Math.PI / 2; band.position.y = 0.12;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 3, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+  beam.position.y = 1.3;
+  g.add(roll, band, beam);
+  g.position.set(P.x, P.y, P.z);
+  scene.add(g);
+  planMesh = { g, roll, beam };
+}
+function updateHotel(dt, t) {
+  if (!house.hotel) return;
+  const R = house.hotel.revolve;
+  house.hotel.canopy.visible = phase === 'title' || (kevin.state.floor === 0 && kevin.state.z > 13.6 * S);
+  spinV += (0.8 - spinV) * Math.min(1, dt * 1.2);
+  R.wings.rotation.y += spinV * dt;
+  if (spinCool > 0) spinCool = Math.max(0, spinCool - dt);
+  $('spin-btn').classList.toggle('cool', spinCool > 0);
+  $('spin-btn').classList.toggle('lit', phase === 'night' && spinCool <= 0 && burglars.list.some(b => b.floor === 0 && b.body.visible && Math.hypot(b.x - R.x, b.z - R.z) < 2.4));
+  if (phase !== 'night') return;
+  const k = kevin.state;
+  if (planMesh) {
+    planMesh.g.visible = shown(1, 0, 0);
+    planMesh.roll.rotation.x += dt * 2;
+    planMesh.beam.material.opacity = 0.14 + 0.08 * Math.sin(t * 5);
+    const P = house.hotel.plan;
+    if (k.floor === 1 && Math.hypot(k.x - P.x, k.z - P.z) < 1.15) {
+      scene.remove(planMesh.g);
+      planMesh = null;
+      hasPlan = true;
+      sfx.pickup(); sfx.place();
+      banner('Je hebt het plan!', 'Ren naar de draaideur!');
+      $('goal-text').textContent = 'Je hebt hun plan! Ren naar buiten door de draaideur. Ze weten het en zitten achter je aan!';
+      // they notice: both come looking for him
+      for (const b of burglars.list) {
+        if (b.state === 'waiting' || b.state === 'enter' || b.state === 'stunned' || b.state === 'chase') continue;
+        Object.assign(b, { state: 'listen', path: [], lastSeen: { x: k.x, z: k.z, floor: k.floor }, focus: { x: k.x, z: k.z, floor: k.floor, r: 6, t: 15 }, bubble: 'Hé! Ons plan!', bubbleT: 2 });
+      }
+    }
+  }
+  const out = k.floor === 0 && k.z > 14 * S + 1.0;
+  if (out && hasPlan) { banner('Ontsnapt!', 'Met het plan!'); end(true); }
+  else if (out && (outsideHint -= dt) <= 0) { toast('Eerst hun plan pakken: het ligt in kamer 13, boven!'); outsideHint = 6; }
+}
 
 // ================= Level 2: the zipline, the flashlight, power cuts and the snow pit =================
 // Which floor is drawn: the one Kevin is on (in the basement the rest of the house is hidden).
@@ -644,8 +749,9 @@ zipHandle.visible = false;
 scene.add(zipHandle);
 const nearZip = () => !!house.zip && kevin.state.floor === 2 && Math.hypot(kevin.state.x - house.zip.start.x, kevin.state.z - house.zip.start.z) < 1.5;
 function action() {
-  if (zipRide) return;
+  if (zipRide || liftRide) return;
   if (nearZip()) return startZip();
+  if (nearLift()) return startLift();
   placeTrap();
 }
 function startZip() {
@@ -808,7 +914,7 @@ function updateNight(dt, t, input) {
 // ---------- Gifts: new traps to find during the night ----------
 const gifts = [];
 let giftTimer = 0;
-const GIFT_TRAPS = ['cars', 'cars', 'balls', 'balls', 'ice', 'paint'];
+const GIFT_TRAPS = ['cars', 'cars', 'balls', 'balls', 'ice', 'paint', 'cart'].filter(id => TRAPS.some(t => t.id === id));
 function spawnGift() {
   if (gifts.length >= 3) return;
   let p;
@@ -1023,6 +1129,18 @@ if (LEVEL === 2) {
   how[2].querySelector('b').textContent = 'Winnen';
   how[2].querySelector('span').textContent = 'Krijg ze allebei in de kuil. Vlucht via de zolderladder het dak op en zoef met de zipline naar de boomhut.';
 }
+if (LEVEL === 4) {
+  document.title = "Kevin's huis – Level 4";
+  document.querySelector('#start .kicker').textContent = 'Level 4 · Een jaar later';
+  document.querySelector('#start h1').textContent = 'Alleen in het grandhotel';
+  document.querySelector('#start .lead').textContent = 'Een jaar later raakt hij zijn familie kwijt in de grote stad. In Grand Hotel Poolster hoort hij Harry en Marv hun volgende plan smeden. Pak hun plan en ontsnap!';
+  const how = document.querySelectorAll('#start .how li');
+  how[0].querySelector('span').textContent = '2,5 minuut voor je vallen. Nieuw: de bagagekar en zeepsop.';
+  how[1].querySelector('b').textContent = 'Het plan';
+  how[1].querySelector('span').textContent = 'Hun plan ligt in kamer 13, boven. De goederenlift in de keuken (E) brengt je snel naar boven of beneden.';
+  how[2].querySelector('b').textContent = 'Ontsnappen';
+  how[2].querySelector('span').textContent = 'Ren met het plan naar buiten door de draaideur. Laat hem rondtollen (T) als er een boef in staat!';
+}
 if (LEVEL === 3) {
   document.title = "Kevin's huis – Level 3";
   document.querySelector('#start .kicker').textContent = 'Level 3';
@@ -1198,7 +1316,7 @@ MM.oz = (308 - (MM.z1 - MM.z0) * MM.px) / 2 - MM.z0 * MM.px;
 const FLIP = LEVEL === 3;
 const mx = x => FLIP ? 440 - (MM.ox + x / S * MM.px) : MM.ox + x / S * MM.px, mz = z => FLIP ? 308 - (MM.oz + z / S * MM.px) : MM.oz + z / S * MM.px, ms = d => d / S * MM.px;
 const mrect = (x0, z0, x1, z1) => { const a = mx(x0), b = mx(x1), c = mz(z0), d = mz(z1); mm.fillRect(Math.min(a, b), Math.min(c, d), Math.abs(b - a), Math.abs(d - c)); };
-const TRAP_COLORS = { cars: '#d23b3b', balls: '#2f8fd8', ice: '#bfe6ff', torch: '#ff8a2a', paint: '#f6efe2', slide: '#9fe0ff', lights: '#40d870', sled: '#c0262d' };
+const TRAP_COLORS = { cart: '#d9a750', soap: '#dff0ff', cars: '#d23b3b', balls: '#2f8fd8', ice: '#bfe6ff', torch: '#ff8a2a', paint: '#f6efe2', slide: '#9fe0ff', lights: '#40d870', sled: '#c0262d' };
 function drawStreetMap() {
   const R = (x0, z0, x1, z1, c) => { mm.fillStyle = c; mrect(x0 * S, z0 * S, x1 * S, z1 * S); };
   R(-9, 14, 31, 44, 'rgba(220, 230, 245, 0.2)');
@@ -1271,6 +1389,13 @@ function drawMinimap(t) {
     mm.fillStyle = '#ffd34d';
     mm.fillRect(mx(g.x) - dot + 1, mz(g.z) - dot + 1, dot * 2 - 2, dot * 2 - 2);
   }
+  // level 4: where the plan lies, and once he has it, the way out
+  if (house.hotel && phase === 'night') {
+    const pulse = 1 + 0.35 * Math.sin(t * 6);
+    const P = house.hotel.plan, R = house.hotel.revolve;
+    const mark = planMesh ? (kf === 1 ? P : null) : hasPlan && kf === 0 ? R : null;
+    if (mark) { mm.strokeStyle = planMesh ? '#ffd34d' : '#5cff8a'; mm.lineWidth = 3; mm.beginPath(); mm.arc(mx(mark.x), mz(mark.z), dot * 1.6 * pulse, 0, 7); mm.stroke(); }
+  }
   if (phase === 'night') {
     for (const b of burglars.list) {
       if (!b.body.visible || b.hiddenInDark) continue; // in the dark you only hear them
@@ -1339,7 +1464,8 @@ function frame() {
   const t = clock.elapsedTime;
 
   const playing = phase === 'prep' || phase === 'night';
-  const riding = updateZip(dt);
+  const riding = updateZip(dt) || updateLift(dt);
+  updateHotel(dt, t);
   const input = playing && !paused && !riding ? readInput(dt) : { turn: 0, move: 0 };
   kevin.update(dt, input, house.colliders);
   updateOutage(dt);
@@ -1351,6 +1477,7 @@ function frame() {
   updatePolice(dt, t);
   updateGifts(dt, t);
   let hint = traps.update(t, selected, kevin.state.x, kevin.state.z, kevin.state.facing, phase === 'prep' || phase === 'night', kevin.state.y, kevin.state.floor, shown);
+  if (playing && nearLift() && !liftRide) hint = { text: `Je staat in de goederenlift! ${touch.active ? 'Tik op Zet val' : 'Druk op E'} om naar ${kevin.state.floor === 0 ? 'boven' : 'beneden'} te gaan.`, ok: true };
   if (playing && nearZip()) hint = { text: `Je staat bij de zipline! ${touch.active ? 'Tik op Zet val' : 'Druk op E'} om naar de boomhut te zoeven.`, ok: true };
   if (hint.text !== lastHint) { lastHint = hint.text; $('trap-howto').textContent = hint.text; $('trap-howto').classList.toggle('ok', hint.ok); }
   updateWalls(rawDt);
@@ -1360,7 +1487,7 @@ function frame() {
   const title = phase === 'title' || phase === 'intro';
   if (title || camMode === 'top') {
     cam = camera;
-    const want = cine ? (cine.close ? 1.6 : 11) : title ? 19 * S : 13;
+    const want = cine ? (cine.close ? 1.6 : cine.zoom || 11) : title ? 19 * S : 13;
     if (Math.abs(viewSize - want) > 0.01 && !zoomed) { viewSize += (want - viewSize) * Math.min(1, rawDt * 2); fitCameras(); }
     const focus = cine ? (cine.focus || new THREE.Vector3(kevin.state.x, cine.close ? 1.15 : 0.6, kevin.state.z)) : title ? new THREE.Vector3(10 * S, 0, (LEVEL === 3 ? 30 : 7) * S) : new THREE.Vector3(kevin.state.x, kevin.state.y + 0.6, kevin.state.z);
     camTarget.lerp(focus, Math.min(1, rawDt * (cine ? (cine.close ? 3 : 1.5) : title ? 1 : 5)));
@@ -1369,12 +1496,18 @@ function frame() {
     camLow += ((cine && cine.close ? 1 : 0) - camLow) * Math.min(1, rawDt * 2);
     camera.position.set(camTarget.x + Math.sin(camAngle) * 19.8, camTarget.y + 17 - camLow * 12, camTarget.z + Math.cos(camAngle) * 19.8);
     camera.lookAt(camTarget);
-    if (cine && cine.bubble) {
-      // keep the speech bubble next to his head
-      const p = new THREE.Vector3(kevin.state.x, kevin.state.y + 1.45, kevin.state.z).project(camera);
-      const b = $('intro-bubble');
-      b.style.left = `${(p.x * 0.5 + 0.5) * innerWidth}px`;
-      b.style.top = `${(-p.y * 0.5 + 0.5) * innerHeight}px`;
+    if (cine) {
+      if (cine.snap) { camTarget.copy(focus); camera.position.set(camTarget.x + Math.sin(camAngle) * 19.8, camTarget.y + 17 - camLow * 12, camTarget.z + Math.cos(camAngle) * 19.8); camera.lookAt(camTarget); }
+      // speech bubbles above whoever is talking
+      (cine.speech || []).forEach((sp, i) => {
+        let b = bubbles[i];
+        if (!b) { b = document.createElement('p'); b.className = 'intro-bubble'; $('intro').append(b); bubbles.push(b); }
+        if (b.textContent !== sp.text || b.hidden) { b.textContent = sp.text; b.hidden = false; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
+        const p = new THREE.Vector3(sp.x, sp.y, sp.z).project(camera);
+        b.style.left = `${(p.x * 0.5 + 0.5) * innerWidth}px`;
+        b.style.top = `${(-p.y * 0.5 + 0.5) * innerHeight}px`;
+      });
+      for (let i = (cine.speech || []).length; i < bubbles.length; i++) bubbles[i].hidden = true;
     }
   } else {
     cam = pcam;
@@ -1444,4 +1577,4 @@ applyTier();
 for (const b of burglars.list) b.body.visible = true;
 renderer.compile(scene, pcam);
 for (const b of burglars.list) b.body.visible = false;
-window.game = { street, GOALS, get breakIn() { return breakIn; },  get tier() { return tier; }, set tier(v) { tier = v; applyTier(); }, renderer, setCamMode, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, kevin, house, traps, burglars, nav, start, arrive, end, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };
+window.game = { street, GOALS, get hasPlan() { return hasPlan; }, spinDoor, action, get breakIn() { return breakIn; },  get tier() { return tier; }, set tier(v) { tier = v; applyTier(); }, renderer, setCamMode, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, kevin, house, traps, burglars, nav, start, arrive, end, get phase() { return phase; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };

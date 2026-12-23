@@ -1,12 +1,12 @@
 // Level 1 intro: early in the morning the family hurries out to a taxi with their suitcases
 // and drives off to the airport... without Kevin. Then the game starts.
 import * as THREE from 'three';
-import { S } from './house.js?v=20261223103322';
+import { S } from './house.js?v=20261223110305';
 
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
 
 // A simple family member: coat, legs, head, hat or hair, and a suitcase.
-function person({ coat, pants = 0x2b2b33, hair = 0x4a3020, skin = 0xe9b894, scale = 1, hat = null, bag = 0x8e1f26 }) {
+export function person({ coat, pants = 0x2b2b33, hair = 0x4a3020, skin = 0xe9b894, scale = 1, hat = null, bag = 0x8e1f26 }) {
   const g = new THREE.Group();
   const add = (geo, m, x, y, z, parent = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
   const legs = [-0.1, 0.1].map(x => { const p = new THREE.Group(); p.position.set(x, 0.75, 0); g.add(p); add(new THREE.CylinderGeometry(0.08, 0.08, 0.75, 8), mat(pants), 0, -0.37, 0, p); return p; });
@@ -21,7 +21,7 @@ function person({ coat, pants = 0x2b2b33, hair = 0x4a3020, skin = 0xe9b894, scal
   return { g, legs };
 }
 
-function buildTaxi() {
+export function buildTaxi() {
   const g = new THREE.Group();
   const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
   const yellow = mat(0xf2c12e, { roughness: 0.35, metalness: 0.3 });
@@ -104,7 +104,8 @@ export function createIntro(scene) {
     faceLight.intensity += ((close ? 6 : 0) - faceLight.intensity) * Math.min(1, dt * 3);
     if (kev) faceLight.position.set(kev.x + Math.sin(camAngle) * 1.2, kev.y + 1.6, kev.z + Math.cos(camAngle) * 1.2);
     const react = close ? Math.min(1, (t - CLOSE[0] - 0.4) / 0.5) : 0;
-    return { focus, caption: cap, done: t >= DUR, close, react: Math.max(0, react), bubble: close && t >= CLOSE[0] + 0.9 ? 'I made my family disappear?!' : '' };
+    const speech = close && t >= CLOSE[0] + 0.9 && kev ? [{ x: kev.x, y: kev.y + 1.45, z: kev.z, text: 'I made my family disappear?!' }] : [];
+    return { focus, caption: cap, done: t >= DUR, close, react: Math.max(0, react), speech };
   }
   function dispose() { scene.remove(root); }
   return { update, dispose };

@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LEVEL } from './level.js?v=20261223103322';
-import * as tex from './textures.js?v=20261223103322';
+import { LEVEL } from './level.js?v=20261223110305';
+import * as tex from './textures.js?v=20261223110305';
 
 export const WALL_H = 3.2;
 // The whole house is built at this scale: rooms, doors and furniture are 15%
@@ -119,9 +119,53 @@ const WALLS = [
   { a: [12, 5], b: [12, 14], gaps: [[5.3, 6.8]] },
 ];
 
+// Level 4: Grand Hotel Poolster. The same footprint and grand staircase, but other rooms:
+// a marble lobby with a revolving door, the luggage room, the bar, a service corridor,
+// the kitchen (with the goods lift) and the restaurant; upstairs a corridor with guest rooms.
+if (LEVEL === 4) {
+  ROOMS.splice(0, ROOMS.length,
+    { id: 'lobby', name: 'Lobby', x0: 5, x1: 15, z0: 4, z1: 14, floor: 'marble' },
+    { id: 'luggage', name: 'Bagageruimte', x0: 0, x1: 5, z0: 7, z1: 14, floor: 'planks' },
+    { id: 'bar', name: 'Hotelbar', x0: 0, x1: 5, z0: 0, z1: 7, floor: 'carpet' },
+    { id: 'service', name: 'Dienstgang', x0: 5, x1: 15, z0: 0, z1: 4, floor: 'tiles' },
+    { id: 'kitchen', name: 'Hotelkeuken', x0: 15, x1: 20, z0: 0, z1: 8, floor: 'tiles' },
+    { id: 'restaurant', name: 'Restaurant', x0: 15, x1: 20, z0: 8, z1: 14, floor: 'planks' },
+  );
+  UP_ROOMS.splice(0, UP_ROOMS.length,
+    { id: 'landing', name: 'Gang', x0: 7, x1: 13, z0: 0, z1: 14, floor: 'carpet' },
+    { id: 'suite', name: 'Jouw suite', x0: 0, x1: 7, z0: 0, z1: 7, floor: 'carpet' },
+    { id: 'room13', name: 'Kamer 13', x0: 0, x1: 7, z0: 7, z1: 14, floor: 'carpet' },
+    { id: 'linen', name: 'Linnenkamer', x0: 13, x1: 20, z0: 0, z1: 6, floor: 'tiles' },
+    { id: 'room14', name: 'Kamer 14', x0: 13, x1: 20, z0: 6, z1: 14, floor: 'carpet' },
+  );
+  WALLS.splice(0, WALLS.length,
+    { a: [-T / 2, 0], b: [20 + T / 2, 0], ext: '+z', gaps: [win(2.5), win(10), win(13.5)] },
+    { a: [-T / 2, 14], b: [20 + T / 2, 14], ext: '-z', gaps: [win(2.5), win(6.3), [8.2, 10.4, 'open'], win(12.9), win(17.5)] },
+    { a: [0, 0], b: [0, 14], ext: '+x', gaps: [win(3.5), win(10.5)] },
+    { a: [20, 0], b: [20, 14], ext: '-x', gaps: [win(11)] },
+    { a: [5, 0], b: [5, 14], gaps: [[1.4, 2.8], [5, 6.2], [9.4, 11.6]] },
+    { a: [0, 7], b: [5, 7], gaps: [[2, 3.2]] },
+    { a: [5, 4], b: [15, 4], gaps: [[12.3, 13.7]] },
+    { a: [15, 0], b: [15, 14], gaps: [[1.5, 3], [5.4, 6.8], [9.8, 12]] },
+    { a: [15, 8], b: [20, 8], gaps: [[16.8, 18.2]] },
+  );
+  UP_WALLS.splice(0, UP_WALLS.length,
+    { a: [-T / 2, 0], b: [20 + T / 2, 0], ext: '+z', gaps: [win(3.5), win(10), win(16)] },
+    { a: [-T / 2, 14], b: [20 + T / 2, 14], ext: '-z', gaps: [win(3.5), win(10), win(16.5)] },
+    { a: [0, 0], b: [0, 14], ext: '+x', gaps: [win(3), win(10.5)] },
+    { a: [20, 0], b: [20, 14], ext: '-x', gaps: [win(9), win(12)] },
+    { a: [7, 0], b: [7, 14], gaps: [[3, 4.2], [9.4, 10.6]] },
+    { a: [0, 7], b: [7, 7] },
+    { a: [13, 0], b: [13, 14], gaps: [[2.6, 3.8], [8.8, 10]] },
+    { a: [13, 6], b: [20, 6] },
+  );
+}
+
 const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
 // Colours above 1 so only these glow with bloom.
 const glow = (hex, k = 3) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
+
+const floorTex = (kind, w, d) => kind === 'tiles' ? tex.tiles(w, d) : kind === 'marble' ? tex.marble(w, d) : kind === 'carpet' ? tex.carpet(w, d) : tex.woodFloor(w, d);
 
 export function buildHouse(scene, quality = 'high') {
   const colliders = [];
@@ -209,9 +253,11 @@ export function buildHouse(scene, quality = 'high') {
   const snowGround = mesh(groundGeo, std(0xcfd9ea, { roughness: 0.95 }), 10, -0.02, 7, root, false);
   snowGround.rotation.x = -Math.PI / 2;
   snowGround.receiveShadow = true;
-  const path = mesh(new THREE.PlaneGeometry(1.6, 10), std(0x6f7480, { roughness: 0.9 }), 9.3, -0.01, 19, root, false);
-  path.rotation.x = -Math.PI / 2;
-  path.receiveShadow = true;
+  if (LEVEL !== 4) {
+    const path = mesh(new THREE.PlaneGeometry(1.6, 10), std(0x6f7480, { roughness: 0.9 }), 9.3, -0.01, 19, root, false);
+    path.rotation.x = -Math.PI / 2;
+    path.receiveShadow = true;
+  }
   const street = mesh(new THREE.PlaneGeometry(140, 7), std(0x2e333c, { roughness: 0.8 }), 10, -0.005, 27.5, root, false);
   street.rotation.x = -Math.PI / 2;
   street.receiveShadow = true;
@@ -228,7 +274,7 @@ export function buildHouse(scene, quality = 'high') {
       mesh(new THREE.ConeGeometry(r * s * 0.72, h * s * 0.36, 12), M.snow, 0, (y + h - 0.55) * s, 0, g, false);
     });
   };
-  [[-4, 3, 1.4], [-5, 11, 1.1], [24, 2, 1.3], [25, 12, 1.5], [3, 19, 1.2], [16, 20, 1], [-3, -5, 1.6], [12, -5, 1.3], [22, -4, 1], [-8, 6, 1.2], [6, -7, 1.1]].forEach(p => pine(...p));
+  [[-4, 3, 1.4], [-5, 11, 1.1], [24, 2, 1.3], [25, 12, 1.5], [3, 19, 1.2], [16, 20, 1], [-3, -5, 1.6], [12, -5, 1.3], [22, -4, 1], [-8, 6, 1.2], [6, -7, 1.1]].forEach(p => LEVEL !== 4 && pine(...p));
   [[-0.9, 2, 1.6], [-0.9, 9, 2.2], [6, -0.9, 1.8], [18, -1, 2]].forEach(([x, z, s]) => {
     const pile = mesh(new THREE.SphereGeometry(s * 0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.snow, x, 0, z, root, false);
     pile.scale.y = 0.4;
@@ -258,13 +304,13 @@ export function buildHouse(scene, quality = 'high') {
       continue;
     }
     const w = r.x1 - r.x0, d = r.z1 - r.z0;
-    const f = mesh(new THREE.PlaneGeometry(w, d), r.floor === 'tiles' ? tex.tiles(w, d) : tex.woodFloor(w, d), (r.x0 + r.x1) / 2, 0.005, (r.z0 + r.z1) / 2, root, false);
+    const f = mesh(new THREE.PlaneGeometry(w, d), floorTex(r.floor, w, d), (r.x0 + r.x1) / 2, 0.005, (r.z0 + r.z1) / 2, root, false);
     f.rotation.x = -Math.PI / 2;
     f.receiveShadow = true;
   }
 
   // ---------- Walls ----------
-  const paperMat = tex.wallInside(95);
+  const paperMat = tex.wallInside(LEVEL === 4 ? 38 : 95);
   const brickMat = tex.brick();
   for (const k of ['map', 'bumpMap', 'roughnessMap']) brickMat[k].repeat.set(0.625, 1);
   const FACE = { '+x': 0, '-x': 1, '+z': 4, '-z': 5 };
@@ -371,6 +417,7 @@ export function buildHouse(scene, quality = 'high') {
   buildWalls(LEVEL === 2 ? WALLS.map(w => ({ ...w, gaps: w.gaps?.map(g => (g[2] === 'door' ? [g[0], g[1], 'open'] : g)) })) : WALLS);
   const wallAt = (alongX, fixed, along) => walls.find(w => w.alongX === alongX && w.fixed === fixed && along >= w.min && along <= w.max)?.mesh || root;
 
+  if (LEVEL !== 4) {
   // Wreath on the front door (outside).
   const wreath = new THREE.Group();
   wreath.userData.dynamic = true;
@@ -378,6 +425,7 @@ export function buildHouse(scene, quality = 'high') {
   mesh(new THREE.TorusGeometry(0.3, 0.1, 10, 24), M.needle, 9.3, 1.6, 14.16, wreath);
   [0, 1, 2, 3, 4, 5].forEach(i => mesh(new THREE.SphereGeometry(0.035, 8, 6), std(0xc0262d, { roughness: 0.3 }), 9.3 + Math.cos(i) * 0.3, 1.6 + Math.sin(i) * 0.3, 14.24, wreath, false));
   frontDoor.deco = wreath;
+  }
 
   // Paintings in gilded frames.
   function painting(kind, w, h, x, y, z, rotY, parent) {
@@ -388,12 +436,16 @@ export function buildHouse(scene, quality = 'high') {
     g.rotation.y = rotY;
     parent.add(g);
   }
+  if (LEVEL !== 4) {
   painting(0, 1.0, 0.7, 1.4, 1.8, T / 2 + 0.03, 0, wallAt(true, 0, 1.4));
   painting(2, 0.8, 0.6, 6.0, 1.8, T / 2 + 0.03, 0, wallAt(true, 0, 6.0));
   painting(1, 0.6, 0.8, 7 + T / 2 + 0.03, 1.8, 12.6, Math.PI / 2, wallAt(false, 7, 12.6));
   painting(0, 1.2, 0.8, 20 - T / 2 - 0.03, 1.9, 10, -Math.PI / 2, wallAt(false, 20, 10));
   painting(2, 0.9, 0.6, 18.3, 1.7, T / 2 + 0.03, 0, wallAt(true, 0, 18.3));
+  }
 
+  const candleGlow = glow(0xffd58a, 5);
+  if (LEVEL !== 4) {
   // ---------- Living room ----------
   const rugMat = tex.rug();
   const rugMesh = mesh(new THREE.PlaneGeometry(4.2, 3.1), rugMat, 4.2, 0.014, 8.8, root, false);
@@ -421,7 +473,6 @@ export function buildHouse(scene, quality = 'high') {
     rbox(0.06, 0.4, 0.16, 0.03, [M.red, M.green, M.red][i], 0.93, 0.92, 9.5 + dz);
     rbox(0.06, 0.12, 0.26, 0.04, M.cream, 0.93, 1.22, 9.5 + dz);
   });
-  const candleGlow = glow(0xffd58a, 5);
   [8.9, 10.1].forEach(z => { cyl(0.04, 0.05, 0.25, M.cream, 0.6, 1.4, z); mesh(new THREE.SphereGeometry(0.03, 8, 6), candleGlow, 0.6, 1.7, z, root, false); });
   painting(0, 1.0, 0.7, 0.62, 2.45, 9.5, Math.PI / 2, root);
 
@@ -563,6 +614,7 @@ export function buildHouse(scene, quality = 'high') {
   denRug.rotation.x = -Math.PI / 2;
   denRug.receiveShadow = true;
 
+  }
   // ---------- Hall ----------
   // The famous staircase going up towards the north.
   const stairs = group(11.2, 12.4);
@@ -581,6 +633,7 @@ export function buildHouse(scene, quality = 'high') {
   // the stairs themselves are walkable (see stepTo); only the banister blocks
   addCollider(10.55, 9.7, 0.12, 5.2);
 
+  if (LEVEL !== 4) {
   // console table with the phone and a lamp
   const con = group(7.42, 13.0);
   rbox(0.4, 0.05, 0.9, 0.02, M.mahogany, 0, 0.8, 0, con);
@@ -680,6 +733,7 @@ export function buildHouse(scene, quality = 'high') {
   pointLight(0xffe0b0, 4, 16.5, 2.4, 2.5, { distance: 8, outside: true });
 
 
+  } // end of the house furniture downstairs
   // ---------- First floor ----------
   // Built in its own group, so it can be hidden while Kevin is downstairs.
   const up = new THREE.Group();
@@ -693,14 +747,14 @@ export function buildHouse(scene, quality = 'high') {
   const HOLE = { x0: 10.6, x1: 12, z0: 7.03, z1: 13 };
   const floorPiece = (x0, x1, z0, z1, kind) => {
     const w = x1 - x0, d = z1 - z0;
-    const f = mesh(new THREE.PlaneGeometry(w, d), kind === 'tiles' ? tex.tiles(w, d) : tex.woodFloor(w, d), (x0 + x1) / 2, 0.005, (z0 + z1) / 2, up, false);
+    const f = mesh(new THREE.PlaneGeometry(w, d), floorTex(kind, w, d), (x0 + x1) / 2, 0.005, (z0 + z1) / 2, up, false);
     f.rotation.x = -Math.PI / 2;
   };
   for (const r of UP_ROOMS) {
     if (r.id !== 'landing') { floorPiece(r.x0, r.x1, r.z0, r.z1, r.floor); continue; }
-    floorPiece(r.x0, HOLE.x0, r.z0, r.z1);
-    floorPiece(HOLE.x0, r.x1, r.z0, HOLE.z0);
-    floorPiece(HOLE.x0, r.x1, HOLE.z1, r.z1);
+    floorPiece(r.x0, HOLE.x0, r.z0, r.z1, r.floor);
+    floorPiece(HOLE.x0, r.x1, r.z0, HOLE.z0, r.floor);
+    floorPiece(HOLE.x0, r.x1, HOLE.z1, r.z1, r.floor);
   }
   // the edge of the floor around the stairwell
   box(0.12, 0.3, HOLE.z1 - HOLE.z0, M.mahogany, HOLE.x0 - 0.06, -0.3, (HOLE.z0 + HOLE.z1) / 2);
@@ -724,6 +778,7 @@ export function buildHouse(scene, quality = 'high') {
   runner.rotation.x = -Math.PI / 2;
   pointLight(0xffd9a0, 6, 9, upY(2.6), 6, { distance: 10 });
 
+  if (LEVEL !== 4) { // level 4 furnishes the hotel further down
   // Kevin's room: bed with a red blanket, toy chest, desk with a lamp, posters
   const bed = (x, z, rot, w, l, blanket) => {
     const g = group(x, z, rot);
@@ -934,6 +989,7 @@ export function buildHouse(scene, quality = 'high') {
   closet(11.5, 0.38, 0, 1.0, 2.0, 0.55, M.mahogany);
   cover(11.5, 0.38, 0, 1.0, 0.55);
 
+  } // end of the house furniture upstairs
   floor = 0; base = root; shadows = true;
 
   // ================= Level 2: the back garden, the roof and the basement =================
@@ -1283,12 +1339,282 @@ export function buildHouse(scene, quality = 'high') {
   }
 
 
+  // ================= Level 4: Grand Hotel Poolster =================
+  // A marble lobby with a revolving door and a big tree, the luggage room, the bar, a service
+  // corridor, the kitchen with the goods lift, the restaurant; upstairs the guest rooms.
+  let hotelInfo = null;
+  if (LEVEL === 4) {
+    const H = {
+      green: std(0x1f4a3a, { roughness: 0.5 }), gold: M.brass, cloth: std(0xf4f1ea, { roughness: 0.8 }),
+      velvet: tex.fabric(0x6e1a22), teal: tex.fabric(0x2a5a5a), steel: M.steel, wood: M.mahogany,
+      stone: std(0x8d8a86, { roughness: 0.9 }), dark: std(0x23262b, { roughness: 0.6 }),
+    };
+    const sofa = (x, z, rot, w, mat) => {
+      const g = group(x, z, rot);
+      rbox(w, 0.42, 0.8, 0.1, mat, 0, 0, 0, g);
+      rbox(w, 0.5, 0.2, 0.08, mat, 0, 0.42, -0.32, g);
+      [-1, 1].forEach(sd => rbox(0.2, 0.62, 0.8, 0.08, mat, sd * (w / 2 - 0.1), 0, 0, g));
+      const [cw, cd] = Math.abs(Math.sin(rot)) > 0.5 ? [0.85, w] : [w, 0.85];
+      addCollider(x, z, cw, cd, { cover: true });
+    };
+    const plant = (x, z, s = 1) => {
+      cyl(0.22 * s, 0.17 * s, 0.45 * s, H.gold, x, 0, z);
+      [0, 1.3, 2.6, 3.9, 5.2].forEach(a => { const l = mesh(new THREE.ConeGeometry(0.1 * s, 0.9 * s, 5), M.needle, x + Math.cos(a) * 0.18 * s, 0.75 * s, z + Math.sin(a) * 0.18 * s); l.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6); });
+      addCollider(x, z, 0.5 * s, 0.5 * s);
+    };
+    const roundTable = (x, z, chairs = 3) => {
+      cyl(0.55, 0.55, 0.05, H.cloth, x, 0.72, z);
+      cyl(0.57, 0.6, 0.35, H.cloth, x, 0.4, z);
+      cyl(0.05, 0.08, 0.72, M.darkWood, x, 0, z, root, 8);
+      mesh(new THREE.SphereGeometry(0.04, 8, 6), glow(0xffd58a, 5), x, 0.86, z, root, false);
+      addCollider(x, z, 1.1, 1.1);
+      for (let i = 0; i < chairs; i++) {
+        const a = i * Math.PI * 2 / chairs + 0.4, cx = x + Math.cos(a) * 0.85, cz = z + Math.sin(a) * 0.85;
+        const g = group(cx, cz, -a - Math.PI / 2);
+        rbox(0.4, 0.06, 0.4, 0.02, H.velvet, 0, 0.42, 0, g);
+        rbox(0.4, 0.45, 0.06, 0.02, M.darkWood, 0, 0.45, -0.18, g);
+        [[-0.16, -0.16], [0.16, -0.16], [-0.16, 0.16], [0.16, 0.16]].forEach(([lx, lz]) => leg(0.42, M.darkWood, lx, lz, g, 0.025, 0.02));
+        addCollider(cx, cz, 0.42, 0.42);
+      }
+    };
+    const luggageCart = (x, z, rot = 0) => {
+      const g = group(x, z, rot);
+      box(1.1, 0.06, 0.6, H.gold, 0, 0.18, 0, g);
+      [-0.5, 0.5].forEach(sx => { cyl(0.02, 0.02, 1.5, H.gold, sx, 0.2, -0.25, g, 6); cyl(0.02, 0.02, 1.5, H.gold, sx, 0.2, 0.25, g, 6); });
+      const arch = mesh(new THREE.TorusGeometry(0.5, 0.025, 6, 20, Math.PI), H.gold, 0, 1.7, 0, g); arch.rotation.y = Math.PI / 2; arch.scale.set(0.5, 1, 1);
+      mesh(new THREE.BoxGeometry(1.04, 0.03, 0.03), H.gold, 0, 1.7, 0, g);
+      for (const [sx, sz] of [[-0.45, -0.25], [0.45, -0.25], [-0.45, 0.25], [0.45, 0.25]]) { const w = cyl(0.07, 0.07, 0.04, M.black, sx, 0.07, sz, g, 10); w.rotation.z = Math.PI / 2; }
+      rbox(0.7, 0.45, 0.4, 0.05, std(0x8e1f26, { roughness: 0.4 }), -0.1, 0.24, 0, g);
+      rbox(0.5, 0.35, 0.35, 0.05, std(0x2f4f8a, { roughness: 0.4 }), 0.15, 0.69, 0, g);
+      rbox(0.35, 0.28, 0.3, 0.05, std(0xd9a750, { roughness: 0.5 }), -0.15, 1.04, 0, g);
+      const [cw, cd] = Math.abs(Math.sin(rot)) > 0.5 ? [0.7, 1.2] : [1.2, 0.7];
+      addCollider(x, z, cw, cd, { cover: true });
+    };
+    const suitcases = (x, z, n, seed = 1) => {
+      let y = 0;
+      for (let i = 0; i < n; i++) {
+        const w = 0.6 - (i % 2) * 0.1, h = 0.3 + ((i * seed) % 3) * 0.05;
+        rbox(w, h, 0.42, 0.05, std([0x8e1f26, 0x2f4f8a, 0x5a3a20, 0x2c5a3c][(i + seed) % 4], { roughness: 0.45 }), x + (i % 2) * 0.05, y, z, base);
+        y += h;
+      }
+      addCollider(x, z, 0.65, 0.5);
+    };
+    const bed = (x, z, rot, w, l, blanket) => {
+      const g = group(x, z, rot);
+      rbox(w, 0.35, l, 0.05, M.mahogany, 0, 0.12, 0, g);
+      rbox(w - 0.06, 0.18, l - 0.1, 0.06, H.cloth, 0, 0.45, 0, g);
+      rbox(w - 0.02, 0.06, l * 0.62, 0.03, blanket, 0, 0.62, l * 0.17, g);
+      rbox(w, 0.9, 0.08, 0.03, M.mahogany, 0, 0.12, -l / 2, g);
+      [-1, 1].forEach(sd => rbox(w * 0.38, 0.12, 0.3, 0.06, H.cloth, sd * w * 0.22, 0.63, -l / 2 + 0.25, g));
+      const [cw, cd] = Math.abs(Math.sin(rot)) > 0.5 ? [l, w] : [w, l];
+      addCollider(x, z, cw, cd);
+    };
+    const wardrobe = (x, z, rot, w = 1.1) => {
+      const g = group(x, z, rot);
+      rbox(w, 2.1, 0.55, 0.03, M.mahogany, 0, 0, 0, g);
+      [-1, 1].forEach(sd => mesh(new THREE.SphereGeometry(0.03, 8, 6), H.gold, sd * 0.06, 1.1, 0.29, g, false));
+      const [cw, cd] = Math.abs(Math.sin(rot)) > 0.5 ? [0.6, w + 0.05] : [w + 0.05, 0.6];
+      addCollider(x, z, cw, cd, { cover: true });
+    };
+    // the goods lift: a steel cage with a brass frame and an arrow lamp, on both floors
+    const LIFT = { x: 19.15, z: 0.95 };
+    const liftCage = () => {
+      box(1.6, 0.02, 1.7, std(0x8a8f96, { metalness: 0.6, roughness: 0.4 }), LIFT.x - 0.05, 0, LIFT.z);
+      box(0.08, 2.4, 1.8, H.steel, LIFT.x - 0.9, 0, LIFT.z);
+      addCollider(LIFT.x - 0.9, LIFT.z, 0.1, 1.8);
+      [-0.85, 0.75].forEach(dx => box(0.1, 2.4, 0.1, H.gold, LIFT.x + dx, 0, LIFT.z + 0.88));
+      box(1.75, 0.18, 0.12, H.gold, LIFT.x - 0.05, 2.3, LIFT.z + 0.88);
+      for (let i = 0; i < 7; i++) box(0.02, 2.2, 0.02, H.steel, LIFT.x - 0.75 + i * 0.25, 0, LIFT.z - 0.86);
+      mesh(new THREE.ConeGeometry(0.09, 0.16, 3), glow(0xffb347, 4), LIFT.x - 0.05, 2.62, LIFT.z + 0.9, base, false);
+    };
+
+    // ---------- Lobby ----------
+    // reception desk with a bell, the key rack behind it
+    rbox(3.4, 1.05, 0.7, 0.04, M.mahogany, 7.9, 0, 5.25);
+    box(3.5, 0.06, 0.8, std(0xefe8da, { roughness: 0.2 }), 7.9, 1.05, 5.25);
+    box(3.0, 0.5, 0.04, H.gold, 7.9, 0.3, 5.62);
+    cyl(0.07, 0.08, 0.06, H.gold, 6.7, 1.11, 5.3); mesh(new THREE.SphereGeometry(0.06, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), H.gold, 6.7, 1.17, 5.3);
+    addCollider(7.9, 5.25, 3.5, 0.8, { cover: true });
+    box(2.6, 1.0, 0.12, M.darkWood, 7.9, 1.2, 4.17);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) mesh(new THREE.BoxGeometry(0.05, 0.12, 0.02), H.gold, 6.85 + i * 0.42, 1.38 + j * 0.3, 4.25, root, false);
+    // a sitting area (hiding places), the big tree, plants and a luggage cart by the door
+    const lrug = mesh(new THREE.PlaneGeometry(3.2, 4.0), tex.rug(), 8.2, 0.014, 8.9, root, false); lrug.rotation.x = -Math.PI / 2;
+    sofa(8.2, 7.4, 0, 2.2, H.teal);
+    sofa(8.2, 10.4, Math.PI, 2.2, H.teal);
+    rbox(1.2, 0.4, 0.6, 0.05, M.mahogany, 8.2, 0, 8.9); addCollider(8.2, 8.9, 1.25, 0.65);
+    plant(5.6, 13.4); plant(14.4, 4.6); plant(14.4, 13.4); plant(5.6, 4.6, 0.8);
+    luggageCart(6.4, 12.6, 0.2);
+    {
+      const g = group(13.7, 8.0);
+      rbox(0.7, 0.35, 0.7, 0.05, H.velvet, 0, 0, 0, g);
+      const tm = std(0x1d5a3a, { roughness: 0.8 });
+      [[1.25, 1.1, 0.7], [1.05, 1.0, 1.35], [0.85, 0.9, 1.95], [0.62, 0.8, 2.5], [0.38, 0.7, 2.95]].forEach(([r, h, y]) => mesh(new THREE.ConeGeometry(r, h, 16), tm, 0, y, 0, g));
+      mesh(new THREE.OctahedronGeometry(0.2), glow(0xffd34d, 5), 0, 3.45, 0, g, false);
+      const bulbs = new THREE.Group(); bulbs.userData.dynamic = true; g.add(bulbs);
+      const bg = new THREE.SphereGeometry(0.05, 8, 6), cols = [0xff4040, 0xffd34d, 0x4da6ff, 0xffffff, 0xff7ae0];
+      for (let i = 0; i < 60; i++) {
+        const y = 0.45 + (i / 60) * 2.7, r = 1.22 * (1 - (y - 0.3) / 3.3) + 0.05, a = i * 2.4;
+        const m = glow(cols[i % 5], 4);
+        mesh(bg, m, Math.cos(a) * r, y, Math.sin(a) * r, bulbs, false);
+        twinkles.push({ m, color: m.color.clone(), phase: i * 1.3 });
+      }
+      for (let i = 0; i < 5; i++) rbox(0.35, 0.3, 0.35, 0.04, [M.red, M.green, H.velvet, M.navy, M.red][i], Math.cos(i * 1.3) * 0.95, 0, Math.sin(i * 1.3) * 0.95, g);
+      addCollider(13.7, 8.0, 2.2, 2.2, { cover: true });
+      pointLight(0xffc27a, 6, 13.7, 2.2, 8.4, { distance: 8 });
+    }
+    // brass floor lamps
+    [[5.5, 7.2], [10.1, 7.0]].forEach(([x, z]) => {
+      cyl(0.16, 0.2, 0.04, H.gold, x, 0, z); cyl(0.025, 0.025, 1.6, H.gold, x, 0.04, z, root, 6);
+      mesh(new THREE.CylinderGeometry(0.14, 0.24, 0.3, 14, 1, true), M.lampShade, x, 1.75, z, root, false);
+      addCollider(x, z, 0.35, 0.35);
+    });
+    pointLight(0xffe2b0, 9, 8.6, 2.7, 9.6, { distance: 12, shadow: true });
+
+    // ---------- The revolving door ----------
+    const rev = new THREE.Group();
+    rev.userData.dynamic = true;
+    rev.position.set(9.3, 0, 14);
+    root.add(rev);
+    const revGlass = new THREE.MeshStandardMaterial({ color: 0xb8d0e8, transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.3, side: THREE.DoubleSide, depthWrite: false });
+    for (const a0 of [Math.PI / 2, Math.PI * 1.5]) {
+      mesh(new THREE.CylinderGeometry(1.05, 1.05, 2.3, 20, 1, true, a0 - 0.85, 1.7), revGlass, 0, 1.15, 0, rev, false);
+      mesh(new THREE.CylinderGeometry(1.07, 1.07, 0.08, 20, 1, true, a0 - 0.85, 1.7), H.gold, 0, 0.04, 0, rev, false);
+    }
+
+    const wings = new THREE.Group();
+    rev.add(wings);
+    cyl(0.05, 0.05, 2.3, H.gold, 0, 0, 0, wings, 8);
+    for (let k = 0; k < 4; k++) {
+      const w = new THREE.Group(); w.rotation.y = k * Math.PI / 2; wings.add(w);
+      mesh(new THREE.BoxGeometry(0.98, 2.1, 0.03), revGlass, 0.52, 1.12, 0, w, false);
+      mesh(new THREE.BoxGeometry(0.98, 0.06, 0.05), H.gold, 0.52, 0.08, 0, w, false);
+      mesh(new THREE.BoxGeometry(0.98, 0.06, 0.05), H.gold, 0.52, 2.16, 0, w, false);
+      mesh(new THREE.BoxGeometry(0.05, 2.1, 0.05), H.gold, 1.0, 1.12, 0, w, false);
+      mesh(new THREE.BoxGeometry(0.6, 0.04, 0.06), H.gold, 0.52, 1.05, 0, w, false);
+    }
+    // the canopy with the hotel's name, a red carpet and brass posts
+    // (in its own group: it is hidden while he is inside, so it never blocks the view)
+    const canopy = new THREE.Group(); canopy.userData.dynamic = true; root.add(canopy);
+    mesh(new THREE.CylinderGeometry(1.12, 1.12, 0.16, 24), H.green, 9.3, 2.38, 14, canopy, false); // the revolving door's roof
+    mesh(new THREE.TorusGeometry(1.12, 0.03, 6, 32), H.gold, 9.3, 2.3, 14, canopy, false).rotation.x = Math.PI / 2;
+    box(3.6, 0.22, 2.2, H.green, 9.3, 2.62, 15.25, canopy);
+    box(3.64, 0.05, 2.24, H.gold, 9.3, 2.6, 15.25, canopy);
+    const sc = document.createElement('canvas'); sc.width = 512; sc.height = 64;
+    { const x = sc.getContext('2d'); x.fillStyle = '#123a2e'; x.fillRect(0, 0, 512, 64); x.fillStyle = '#ffd98a'; x.font = '900 34px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('★ GRAND HOTEL POOLSTER ★', 256, 34); }
+    const signTex = new THREE.CanvasTexture(sc); signTex.colorSpace = THREE.SRGBColorSpace;
+    mesh(new THREE.PlaneGeometry(3.4, 0.42), new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 1.3 }), 9.3, 2.75, 16.37, canopy, false);
+    [[7.65, 16.15], [10.95, 16.15]].forEach(([x, z]) => { cyl(0.05, 0.05, 2.62, H.gold, x, 0, z, canopy, 8); addCollider(x, z, 0.14, 0.14); });
+    const carpet = mesh(new THREE.PlaneGeometry(2.0, 8.0), std(0x8e1f26, { roughness: 0.9 }), 9.3, 0.012, 19.2, root, false); carpet.rotation.x = -Math.PI / 2; carpet.receiveShadow = true;
+    const walk = mesh(new THREE.PlaneGeometry(34, 9.6), std(0x77736e, { roughness: 0.95 }), 10, -0.004, 19.0, root, false); walk.rotation.x = -Math.PI / 2; walk.receiveShadow = true;
+    box(34, 0.14, 0.3, H.stone, 10, 0, 23.85);
+    [[6.2, 15.4], [12.4, 15.4]].forEach(([x, z]) => plant(x, z, 1.2));
+    pointLight(0xffd9a0, 6, 9.3, 2.3, 15.4, { distance: 8, outside: true });
+    // the city around it: tall buildings with lit windows (no shadows: the moon would hide the hotel)
+    const wc = document.createElement('canvas'); wc.width = 128; wc.height = 128;
+    { const x = wc.getContext('2d'); x.fillStyle = '#3a3a42'; x.fillRect(0, 0, 128, 128); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { x.fillStyle = Math.random() < 0.55 ? '#ffd98a' : '#1d2230'; x.fillRect(i * 32 + 8, j * 32 + 8, 16, 18); } }
+    const winTex = new THREE.CanvasTexture(wc); winTex.colorSpace = THREE.SRGBColorSpace; winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping;
+    for (const [x, z, w, d, h] of [[-3, -9, 9, 8, 15], [8, -11, 9, 9, 20], [19, -9, 9, 8, 13], [-10, 5, 8, 12, 17], [-9, -6, 6, 8, 11], [-11, 19, 8, 8, 12]]) {
+      const t = winTex.clone(); t.needsUpdate = true; t.repeat.set(w / 3, h / 3);
+      mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.55, roughness: 0.8 }), x, h / 2, z, root, false);
+    }
+
+    // ---------- Luggage room ----------
+    box(0.6, 1.9, 5.4, M.darkWood, 0.42, 0, 10.6); addCollider(0.42, 10.6, 0.65, 5.4);
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) rbox(0.42, 0.34, 0.6, 0.05, std([0x8e1f26, 0x2f4f8a, 0x5a3a20, 0x2c5a3c, 0xd9a750][(i + j) % 5], { roughness: 0.45 }), 0.45, 0.1 + j * 0.6, 8.2 + i * 0.65);
+    luggageCart(2.0, 12.7, Math.PI / 2 + 0.2);
+    luggageCart(3.9, 8.4, 0.1);
+    suitcases(4.2, 13.3, 4, 2);
+    pointLight(0xffd9a0, 4, 2.6, 2.4, 10.6, { distance: 7 });
+
+    // ---------- Bar ----------
+    rbox(3.6, 1.05, 0.6, 0.04, M.mahogany, 2.4, 0, 1.25);
+    box(3.7, 0.06, 0.7, std(0x2a1a12, { roughness: 0.2 }), 2.4, 1.05, 1.25);
+    addCollider(2.4, 1.25, 3.7, 0.7, { cover: true });
+    box(3.8, 0.06, 0.3, M.darkWood, 2.4, 1.5, 0.25); box(3.8, 0.06, 0.3, M.darkWood, 2.4, 2.0, 0.25);
+    for (let i = 0; i < 16; i++) mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.28, 8), glow([0x40d870, 0xffb347, 0xff6a6a, 0x9fd8ff][i % 4], 1.6), 0.8 + (i % 8) * 0.45, 1.68 + Math.floor(i / 8) * 0.5, 0.25, root, false);
+    for (const x of [1.0, 2.0, 3.0, 4.0]) { cyl(0.18, 0.18, 0.06, H.velvet, x, 0.72, 2.0); cyl(0.03, 0.03, 0.72, H.gold, x, 0, 2.0, root, 6); addCollider(x, 2.0, 0.36, 0.36); }
+    roundTable(1.5, 4.6, 2); roundTable(3.6, 4.0, 2);
+    pointLight(0xff9a6a, 5, 2.5, 2.4, 3.2, { distance: 7 });
+
+    // ---------- Service corridor ----------
+    luggageCart(7.6, 1.0, 0);
+    {
+      const g = group(10.6, 3.1);
+      box(1.1, 0.9, 0.6, std(0xdcd4c2), 0, 0.15, 0, g);
+      rbox(1.0, 0.25, 0.5, 0.1, H.cloth, 0, 1.0, 0, g);
+      addCollider(10.6, 3.1, 1.15, 0.65, { cover: true });
+    }
+    for (let i = 0; i < 3; i++) box(0.7, 0.55, 0.7, std(0x9a7a50), 13.9 - (i % 2) * 0.2, i * 0.55, 0.6);
+    addCollider(13.8, 0.6, 0.85, 0.8, { cover: true });
+    pointLight(0xdfe8ff, 3, 10, 2.4, 2, { distance: 8 });
+
+    // ---------- Kitchen ----------
+    rbox(1.2, 0.92, 2.4, 0.03, H.steel, 17.2, 0, 4.2); addCollider(17.2, 4.2, 1.25, 2.45);
+    for (const [x, z, c] of [[16.95, 3.6, 0x8a8f96], [17.4, 4.7, 0xc0262d]]) { cyl(0.18, 0.16, 0.22, std(c, { metalness: 0.6, roughness: 0.35 }), x, 0.92, z); }
+    rbox(0.65, 0.92, 3.0, 0.03, H.dark, 19.6, 0, 4.5); addCollider(19.6, 4.5, 0.7, 3.0);
+    for (let i = 0; i < 4; i++) mesh(new THREE.TorusGeometry(0.11, 0.025, 6, 14), glow(0xff6a1a, 2), 19.55, 0.94, 3.4 + i * 0.75, root, false).rotation.x = Math.PI / 2;
+    rbox(1.0, 2.0, 0.8, 0.04, std(0xe9e2d2, { roughness: 0.4 }), 15.75, 0, 0.55); addCollider(15.75, 0.55, 1.05, 0.85, { cover: true });
+    box(1.4, 1.6, 0.45, H.steel, 19.15, 0, 7.6); addCollider(19.15, 7.6, 1.45, 0.5);
+    liftCage();
+    pointLight(0xe8f0ff, 6, 17.4, 2.6, 3.6, { distance: 9 });
+
+    // ---------- Restaurant ----------
+    roundTable(18.8, 9.4); roundTable(16.7, 11.5); roundTable(18.8, 12.8);
+    plant(19.5, 13.5, 0.8);
+    pointLight(0xffd090, 5, 17.6, 2.4, 11, { distance: 8 });
+
+    // ---------- Upstairs: the guest rooms ----------
+    floor = 1; base = up; shadows = false;
+    const upY = y => y + UP;
+    // your suite
+    bed(2.0, 2.4, 0, 2.0, 2.3, H.velvet);
+    wardrobe(6.35, 0.6, Math.PI, 1.1);
+    rbox(1.2, 0.6, 0.45, 0.03, M.mahogany, 2.2, 0, 6.55); addCollider(2.2, 6.55, 1.25, 0.5);
+    rbox(0.8, 0.5, 0.06, 0.02, M.black, 2.2, 0.62, 6.6);
+    suitcases(5.6, 5.8, 2, 3);
+    pointLight(0xffd9a0, 4, 3.5, upY(2.4), 3.5, { distance: 8 });
+    // room 13: where the burglars stay (their plan lies on the desk at night)
+    bed(1.2, 8.9, Math.PI / 2, 1.2, 2.0, std(0x5a5236));
+    bed(1.2, 12.0, Math.PI / 2, 1.2, 2.0, std(0x4a3626));
+    rbox(1.4, 0.78, 0.6, 0.03, M.mahogany, 5.4, 0, 13.4); addCollider(5.4, 13.4, 1.45, 0.65);
+    rbox(0.7, 0.2, 0.45, 0.04, std(0x3a3226), 4.6, 0, 8.0); rbox(0.7, 0.2, 0.45, 0.04, std(0x2b2b33), 4.6, 0.2, 8.05); addCollider(4.6, 8.0, 0.75, 0.5);
+    wardrobe(6.35, 13.35, Math.PI, 1.0);
+    pointLight(0xffd9a0, 4, 3.6, upY(2.4), 10.6, { distance: 8 });
+    // the linen room with the goods lift
+    box(3.2, 2.0, 0.5, M.cabinet, 15.4, 0, 5.65); addCollider(15.4, 5.65, 3.25, 0.55, { cover: true });
+    for (let i = 0; i < 10; i++) rbox(0.5, 0.25, 0.35, 0.06, std([0xf4f1ea, 0xc9e0f0, 0xf4f1ea, 0xe8c9c9][i % 4]), 14.1 + (i % 5) * 0.65, 0.3 + Math.floor(i / 5) * 0.8, 5.5);
+    {
+      const g = group(16.2, 2.4);
+      box(1.1, 0.9, 0.6, std(0xdcd4c2), 0, 0.15, 0, g);
+      rbox(1.0, 0.3, 0.5, 0.1, H.cloth, 0, 1.0, 0, g);
+      addCollider(16.2, 2.4, 1.15, 0.65, { cover: true });
+    }
+    liftCage();
+    pointLight(0xe8f0ff, 3, 16.5, upY(2.4), 3, { distance: 7 });
+    // room 14
+    bed(18.6, 10.2, -Math.PI / 2, 1.8, 2.2, M.navy);
+    wardrobe(13.65, 13.2, Math.PI / 2, 1.1);
+    // the corridor: a room-service trolley and plants
+    {
+      const g = group(8.0, 13.2);
+      box(0.9, 0.75, 0.55, H.steel, 0, 0.1, 0, g);
+      rbox(0.95, 0.05, 0.6, 0.02, H.cloth, 0, 0.85, 0, g);
+      mesh(new THREE.SphereGeometry(0.18, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), H.steel, 0, 0.9, 0, g);
+      addCollider(8.0, 13.2, 0.95, 0.6, { cover: true });
+    }
+    plant(7.5, 0.6, 0.9); plant(12.5, 0.6, 0.9);
+    floor = 0; base = root; shadows = true;
+
+    hotelInfo = { lift: { x: LIFT.x, z: LIFT.z + 0.05 }, revolve: { x: 9.3, z: 14, wings }, canopy, plan: { x: 5.4, z: 13.4, floor: 1, y: UP + 0.8 } };
+  }
+
   const drawCalls = mergeStatic(root) + mergeStatic(up) + (roof ? mergeStatic(roof) : 0) + (cellar ? mergeStatic(cellar) : 0);
   // Hand out everything game logic uses in world (scaled) coordinates.
   for (const c of colliders) { c.minX *= S; c.maxX *= S; c.minZ *= S; c.maxZ *= S; }
   for (const w of walls) { w.fixed *= S; w.min *= S; w.max *= S; }
   if (streetInfo) { const g = streetInfo.garage; for (const k of ['x0', 'x1', 'z0', 'z1']) g[k] *= S; }
-  return { colliders, walls, lights, twinkles, doors, flames, drawCalls, upper: up, root, roof, cellar, pit, zip, street: streetInfo };
+  if (hotelInfo) for (const o of [hotelInfo.lift, hotelInfo.revolve, hotelInfo.plan]) { o.x *= S; o.z *= S; if (o.y) o.y *= S; }
+  return { colliders, walls, lights, twinkles, doors, flames, drawCalls, upper: up, root, roof, cellar, pit, zip, street: streetInfo, hotel: hotelInfo };
 }
 
 // Performance: merge every static mesh that shares a material into one mesh,

@@ -1,7 +1,7 @@
 // Traps from the film: what they are, how they look, and where they may go.
 import * as THREE from 'three';
-import { LEVEL } from './level.js?v=20261223103322';
-import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261223103322';
+import { LEVEL } from './level.js?v=20261223110305';
+import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261223110305';
 // what to tell the player: a key on a keyboard, a button on a tablet
 const PRESS = () => (document.body.classList.contains('touch') ? 'Tik op Zet val' : 'Druk op E');
 
@@ -22,6 +22,13 @@ if (LEVEL === 3) {
   SPOTS.push(
     { id: 'nfront', name: 'de voordeur van de buren', label: 'Voordeur buren', fits: 'ijs', x: 10 * S, z: 32.9 * S, floor: 0 },
     { id: 'garage', name: 'de garage van de buren', label: 'Garage', fits: 'ijs', x: 17.75 * S, z: 33.2 * S, floor: 0 },
+  );
+}
+if (LEVEL === 4) {
+  // level 4: just inside the revolving door, the kitchen doorway and the top of the grand staircase
+  SPOTS.splice(0, 2,
+    { id: 'revolve', name: 'de draaideur', label: 'Draaideur', fits: 'zeepsop', x: 9.3 * S, z: 12.3 * S, floor: 0 },
+    { id: 'kitchen', name: 'de keukendeur', label: 'Keukendeur', fits: 'zeepsop', x: 14.2 * S, z: 6.1 * S, floor: 0 },
   );
 }
 for (const s of SPOTS) s.y = floorY(s.floor);
@@ -48,6 +55,16 @@ if (LEVEL === 3) {
   );
 }
 
+if (LEVEL === 4) {
+  TRAPS.splice(0, TRAPS.length,
+    { id: 'cars', name: 'Speelgoedautootjes', count: 4, tip: 'Overal op de vloer. Goed in de lobby of op de gang.' },
+    { id: 'balls', name: 'Kerstballen', count: 3, tip: 'Overal op de vloer. Au!' },
+    { id: 'cart', name: 'Bagagekar', count: 2, tip: 'Wie tegen de bagagekar loopt, rolt er een flink eind op weg. Overal op de vloer.' },
+    { id: 'soap', name: 'Zeepsop', count: 2, tip: 'Alleen bij de draaideur of bij de keukendeur.', spots: ['revolve', 'kitchen'] },
+    { id: 'paint', name: 'Verfblikken', count: 1, tip: 'Alleen boven aan de grote trap, op de eerste verdieping.', spots: ['stairs'] },
+  );
+}
+
 // Small inline SVG icons for the trap bar.
 export const ICONS = {
   cars: '<svg viewBox="0 0 40 40"><rect x="5" y="17" width="30" height="11" rx="3" fill="#d23b3b"/><rect x="11" y="11" width="16" height="8" rx="2" fill="#f2a93b"/><circle cx="12" cy="29" r="4" fill="#1b1b1b"/><circle cx="28" cy="29" r="4" fill="#1b1b1b"/></svg>',
@@ -60,6 +77,9 @@ export const ICONS = {
   garage: '<svg viewBox="0 0 40 40"><path d="M4 18 L20 7 L36 18 V34 H4z" fill="#d8cdb8"/><rect x="9" y="19" width="22" height="15" fill="#8a8782"/><path d="M9 23 H31 M9 27 H31 M9 31 H31" stroke="#6a6762" stroke-width="1.5"/></svg>',
   shovel: '<svg viewBox="0 0 40 40"><path d="M10 30 L28 8" stroke="#6b4a2e" stroke-width="3"/><path d="M6 28 L14 36 L20 30 L12 22z" fill="#9aa3ad"/></svg>',
   plow: '<svg viewBox="0 0 40 40"><rect x="12" y="12" width="20" height="14" rx="2" fill="#f28c1b"/><rect x="4" y="20" width="8" height="10" fill="#c9ccd2"/><circle cx="17" cy="29" r="4" fill="#1b1b1b"/><circle cx="28" cy="29" r="4" fill="#1b1b1b"/><rect x="20" y="8" width="5" height="4" fill="#ffd34d"/></svg>',
+  cart: '<svg viewBox="0 0 40 40"><path d="M8 30 V10 Q20 2 32 10 V30" fill="none" stroke="#d9a750" stroke-width="2.5"/><rect x="6" y="28" width="28" height="3" fill="#d9a750"/><rect x="11" y="18" width="16" height="10" rx="2" fill="#8e1f26"/><rect x="14" y="11" width="11" height="7" rx="2" fill="#2f4f8a"/><circle cx="10" cy="34" r="3" fill="#1b1b1b"/><circle cx="30" cy="34" r="3" fill="#1b1b1b"/></svg>',
+  soap: '<svg viewBox="0 0 40 40"><ellipse cx="20" cy="28" rx="16" ry="7" fill="#cfe8ff"/><circle cx="13" cy="20" r="5" fill="none" stroke="#9fd0ff" stroke-width="2"/><circle cx="24" cy="15" r="4" fill="none" stroke="#9fd0ff" stroke-width="2"/><circle cx="29" cy="23" r="3" fill="none" stroke="#9fd0ff" stroke-width="2"/></svg>',
+  spin: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="14" fill="#b8d0e8" opacity="0.5" stroke="#d9a750" stroke-width="2"/><path d="M20 6 V34 M6 20 H34" stroke="#d9a750" stroke-width="2.5"/><path d="M30 8 A16 16 0 0 1 36 18" fill="none" stroke="#1f4a3a" stroke-width="3"/></svg>',
   snow: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="12" fill="#eef4ff" stroke="#9fb8d8" stroke-width="2"/></svg>',
   blind: '<svg viewBox="0 0 40 40"><rect x="5" y="16" width="16" height="9" rx="2" fill="#3a3f47"/><path d="M21 14l6-4v20l-6-4z" fill="#5a606a"/><path d="M27 12l10-6v28l-10-6z" fill="#ffe27a" opacity="0.8"/></svg>',
   paint: '<svg viewBox="0 0 40 40"><path d="M14 2v12M28 2v16" stroke="#e8e0cc" stroke-width="2"/><rect x="8" y="14" width="12" height="13" rx="2" fill="#f6efe2"/><rect x="22" y="18" width="12" height="13" rx="2" fill="#2f6fb3"/></svg>',
@@ -129,6 +149,28 @@ function buildMesh(type, x, z, seed) {
       g.add(bulb);
     }
     g.rotation.y = r() * 3;
+  } else if (type === 'cart') {
+    // a brass hotel luggage cart, loaded with suitcases
+    const gold = std(0xd9a750, { metalness: 0.9, roughness: 0.3 });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.05, 0.55), gold); deck.position.y = 0.2; g.add(deck);
+    for (const sx of [-0.45, 0.45]) for (const sz of [-0.22, 0.22]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.4, 6), gold); p.position.set(sx, 0.9, sz); g.add(p);
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 10), std(0x1b1b1b)); w.rotation.z = Math.PI / 2; w.position.set(sx, 0.07, sz); g.add(w);
+    }
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.04, 0.04), gold); top.position.y = 1.6; g.add(top);
+    [[0x8e1f26, -0.15, 0.42, 0.66], [0x2f4f8a, 0.2, 0.34, 0.55]].forEach(([c, x, h, w]) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.4), std(c)); b.position.set(x, 0.22 + h / 2, 0); g.add(b); });
+    g.rotation.y = r() * 3;
+  } else if (type === 'soap') {
+    const puddle = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), std(0xdff0ff, { transparent: true, opacity: 0.75, roughness: 0.05, metalness: 0.2 }));
+    puddle.rotation.x = -Math.PI / 2; puddle.position.y = 0.02; puddle.scale.set(1, 0.8, 1);
+    g.add(puddle);
+    for (let i = 0; i < 9; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.04 + r() * 0.05, 10, 8), std(0xffffff, { transparent: true, opacity: 0.6, roughness: 0.05 }));
+      const a = r() * 6.28, d = r() * 0.45;
+      b.position.set(Math.cos(a) * d, 0.05, Math.sin(a) * d);
+      g.add(b);
+    }
+    const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.3, 12), std(0x2f6fb3)); bucket.position.set(0.7, 0.15, 0.3); g.add(bucket);
   } else if (type === 'sled') {
     const wood = std(0xc0262d, { roughness: 0.4 });
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 1.1), wood);

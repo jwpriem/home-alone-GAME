@@ -10,22 +10,22 @@
 <title>Kevin's huis – Level 1</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@500;700;800;900&display=swap">
-<link rel="stylesheet" href="./style.css?v=20261223103322">
+<link rel="stylesheet" href="./style.css?v=20261223110305">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/jsm/" } }
 </script>
 <!-- fetch every module at once instead of one import after another -->
 <link rel="modulepreload" href="./vendor/three.module.min.js">
-<link rel="modulepreload" href="./src/main.js?v=20261223103322">
-<link rel="modulepreload" href="./src/house.js?v=20261223103322">
-<link rel="modulepreload" href="./src/textures.js?v=20261223103322">
-<link rel="modulepreload" href="./src/kevin.js?v=20261223103322">
-<link rel="modulepreload" href="./src/burglars.js?v=20261223103322">
-<link rel="modulepreload" href="./src/nav.js?v=20261223103322">
-<link rel="modulepreload" href="./src/traps.js?v=20261223103322">
-<link rel="modulepreload" href="./src/audio.js?v=20261223103322">
-<link rel="modulepreload" href="./src/touch.js?v=20261223103322">
-<link rel="modulepreload" href="./src/level.js?v=20261223103322">
+<link rel="modulepreload" href="./src/main.js?v=20261223110305">
+<link rel="modulepreload" href="./src/house.js?v=20261223110305">
+<link rel="modulepreload" href="./src/textures.js?v=20261223110305">
+<link rel="modulepreload" href="./src/kevin.js?v=20261223110305">
+<link rel="modulepreload" href="./src/burglars.js?v=20261223110305">
+<link rel="modulepreload" href="./src/nav.js?v=20261223110305">
+<link rel="modulepreload" href="./src/traps.js?v=20261223110305">
+<link rel="modulepreload" href="./src/audio.js?v=20261223110305">
+<link rel="modulepreload" href="./src/touch.js?v=20261223110305">
+<link rel="modulepreload" href="./src/level.js?v=20261223110305">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/EffectComposer.js">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/RenderPass.js">
 <link rel="modulepreload" href="./vendor/jsm/postprocessing/UnrealBloomPass.js">
@@ -89,7 +89,9 @@
       <span><kbd>F</kbd> fluiten: lokt de boeven naar je toe</span>
       <span class="level2-only"><kbd>R</kbd> zaklamp aan/uit: verblindt een boef</span>
       <span class="level2-only"><kbd>G</kbd> sneeuwbal gooien (buiten): boef valt om</span>
-      <span class="level2-only not-level3"><kbd>E</kbd> bij de paal op het dak: zipline</span>
+      <span class="level2-only not-level3 not-level4"><kbd>E</kbd> bij de paal op het dak: zipline</span>
+      <span class="level4-only"><kbd>E</kbd> in de goederenlift: naar boven of beneden</span>
+      <span class="level4-only"><kbd>T</kbd> draaideur laten tollen</span>
       <span class="level3-only"><kbd>T</kbd> garagedeur van de buren dicht</span>
       <span><kbd>Esc</kbd> pauze</span>
     </div>
@@ -120,6 +122,7 @@
     <button type="button" data-act="lamp" class="tb level2-only" id="lamp-btn">Lamp</button>
     <button type="button" data-act="snow" class="tb level2-only" id="snow-btn">Sneeuw<br>bal</button>
     <button type="button" data-act="garage" class="tb level3-only" id="garage-btn">Ga<br>rage</button>
+    <button type="button" data-act="garage" class="tb level4-only" id="spin-btn">Draai<br>deur</button>
     <button type="button" data-act="cam" class="tb">
       <svg viewBox="0 0 24 24"><path d="M4 8h3l2-2h6l2 2h3v11H4z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
     </button>
@@ -130,7 +133,6 @@
 
 <div id="intro" hidden>
   <p id="intro-caption"></p>
-  <p id="intro-bubble" hidden></p>
   <button id="intro-skip" type="button">Overslaan ›</button>
 </div>
 
@@ -151,7 +153,7 @@
 <div id="start" class="overlay">
   <div class="card wide">
     <div class="top-row">
-    <nav class="levels"><a href="?level=1" data-level="1">Level 1 · Het huis</a><a href="?level=2" data-level="2">Level 2 · Kelder en tuin</a><a href="?level=3" data-level="3">Level 3 · De straat</a></nav>
+    <nav class="levels"><a href="?level=1" data-level="1">Level 1 · Het huis</a><a href="?level=2" data-level="2">Level 2 · Kelder en tuin</a><a href="?level=3" data-level="3">Level 3 · De straat</a><a href="?level=4" data-level="4">Level 4 · Het hotel</a></nav>
     <button id="board-btn" class="chip-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0zM5 5h2v2a2 2 0 0 1-2-2zM19 5h-2v2a2 2 0 0 0 2-2zM10.5 13h3v3h2v2h-7v-2h2z" fill="currentColor"/></svg>Ranglijst</button>
     </div>
     <p class="kicker">Level 1</p>
@@ -257,6 +259,6 @@
   </div>
 </div>
 
-<script type="module" src="./src/main.js?v=20261223103322"></script>
+<script type="module" src="./src/main.js?v=20261223110305"></script>
 </body>
 </html>

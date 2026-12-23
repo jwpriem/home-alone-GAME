@@ -1,7 +1,7 @@
 // Traps from the film: what they are, how they look, and where they may go.
 import * as THREE from 'three';
-import { LEVEL } from './level.js?v=20261223132021';
-import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261223132021';
+import { LEVEL } from './level.js?v=20261223132543';
+import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261223132543';
 // what to tell the player: a key on a keyboard, a button on a tablet
 const PRESS = () => (document.body.classList.contains('touch') ? 'Tik op Zet val' : 'Druk op E');
 

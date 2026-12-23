@@ -3,19 +3,19 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVEL, MAX_LEVEL } from './level.js?v=20261223132021';
-import * as account from './account.js?v=20261223132021';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261223132021';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261223132021';
-import { createNav } from './nav.js?v=20261223132021';
-import { createBurglars } from './burglars.js?v=20261223132021';
-import { createKevin } from './kevin.js?v=20261223132021';
-import { createSnowballs } from './snow.js?v=20261223132021';
-import { createStreet } from './street.js?v=20261223132021';
-import { createIntro } from './intro.js?v=20261223132021';
-import { createIntro4 } from './intro4.js?v=20261223132021';
-import { setupTouch } from './touch.js?v=20261223132021';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261223132021';
+import { LEVEL, MAX_LEVEL } from './level.js?v=20261223132543';
+import * as account from './account.js?v=20261223132543';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261223132543';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261223132543';
+import { createNav } from './nav.js?v=20261223132543';
+import { createBurglars } from './burglars.js?v=20261223132543';
+import { createKevin } from './kevin.js?v=20261223132543';
+import { createSnowballs } from './snow.js?v=20261223132543';
+import { createStreet } from './street.js?v=20261223132543';
+import { createIntro } from './intro.js?v=20261223132543';
+import { createIntro4 } from './intro4.js?v=20261223132543';
+import { setupTouch } from './touch.js?v=20261223132543';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261223132543';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -116,6 +116,7 @@ const house = buildHouse(scene);
 const kevin = createKevin(scene);
 if (LEVEL === 3) Object.assign(kevin.state, { x: 9.3 * S, z: 19 * S, facing: 0 }); // level 3: out on the front path
 if (LEVEL === 4) Object.assign(kevin.state, { x: 7.0 * S, z: 11.8 * S, facing: Math.PI }); // level 4: in the hotel lobby
+const KEVIN_START = { x: kevin.state.x, z: kevin.state.z, y: 0, floor: 0, facing: kevin.state.facing };
 
 // Falling snow around (not inside) the house.
 const SNOW = 1800;
@@ -401,6 +402,10 @@ function endIntro() {
   $('intro').hidden = true;
   for (const el of bubbles) el.hidden = true;
   kevin.state.react = 0;
+  // skipped halfway (for example still at the station): put him back where the level starts
+  Object.assign(kevin.state, KEVIN_START);
+  camTarget.set(kevin.state.x, 0.6, kevin.state.z);
+  camLow = 0;
   document.body.classList.remove('cinema');
   beginPrep();
 }

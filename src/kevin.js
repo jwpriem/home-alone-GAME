@@ -1,7 +1,7 @@
 // Kevin: a small boy in a red sweater, built from simple shapes.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { S, stepTo } from './house.js?v=20261223132021';
+import { S, stepTo } from './house.js?v=20261223132543';
 
 // Small canvas texture with a knitted rib pattern and a bump map, so the
 // sweater and jeans read as fabric instead of plastic.
@@ -26,7 +26,7 @@ const WALK = 3.2;
 const RUN = 5.2;
 const TURN = 3.2; // radians per second
 
-import { LEVEL } from './level.js?v=20261223132021';
+import { LEVEL } from './level.js?v=20261223132543';
 
 export function createKevin(scene) {
   const g = new THREE.Group();

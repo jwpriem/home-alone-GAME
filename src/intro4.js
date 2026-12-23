@@ -1,9 +1,9 @@
 // Level 4 intro, a year later: the whole family takes the train to the big city. In the busy
 // station the boy stops at a toy shop window... and the train leaves without him. That night,
-// in the lobby of Grand Hotel Poolster, he overhears Harry and Marv planning their next job.
+// in the lobby of Grand Hotel Poolster, he overhears Sjaak and Dirk planning their next job.
 import * as THREE from 'three';
-import { S } from './house.js?v=20261223110305';
-import { person } from './intro.js?v=20261223110305';
+import { S } from './house.js?v=20261223110542';
+import { person } from './intro.js?v=20261223110542';
 
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
 const glowMat = (c, k = 3) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
@@ -90,7 +90,7 @@ export function createIntro4(scene, { kevin, burglars }) {
   const k = kevin.state;
   const kStart = P(15.5, 4.6), kWin = P(-10.6, 1.6);
   Object.assign(k, { x: kStart.x, z: kStart.z, y: 0, floor: 0, facing: -Math.PI / 2 });
-  const [harry, marv] = burglars.list;
+  const [sjaak, dirk] = burglars.list;
 
   let t = 0, trainV = 0, cut = false;
   const caption = [
@@ -133,11 +133,11 @@ export function createIntro4(scene, { kevin, burglars }) {
       if (d > 0.1) { const v = Math.min(d, 2.4 * dt); k.x += dx / d * v; k.z += dz / d * v; k.facing = Math.atan2(dx, dz); }
       else if (t < 10.8) k.facing = -Math.PI / 2; // looking at the toys
     }
-    // the cut to the hotel lobby: he hides behind the sofa, Harry and Marv talk at the reception desk
+    // the cut to the hotel lobby: he hides behind the sofa, Sjaak and Dirk talk at the reception desk
     if (!cut && t >= LOBBY) {
       cut = true;
       Object.assign(k, { x: 8.2 * S, z: 11.5 * S, y: 0, floor: 0, facing: Math.PI });
-      for (const [b, x, z, f] of [[harry, 8.6, 6.3, -Math.PI / 2], [marv, 7.2, 6.4, Math.PI / 2]]) {
+      for (const [b, x, z, f] of [[sjaak, 8.6, 6.3, -Math.PI / 2], [dirk, 7.2, 6.4, Math.PI / 2]]) {
         Object.assign(b, { x: x * S, z: z * S, y: 0, floor: 0, facing: f });
         b.body.visible = true; b.g.visible = true;
         b.body.position.set(b.x, 0, b.z); b.body.rotation.set(0, f, 0);
@@ -145,15 +145,15 @@ export function createIntro4(scene, { kevin, burglars }) {
     }
     if (cut) {
       // when they notice him they both turn his way
-      if (t > 24.2) for (const b of [harry, marv]) { const a = Math.atan2(k.x - b.x, k.z - b.z); b.facing += (a - b.facing) * Math.min(1, dt * 6); b.body.rotation.y = b.facing; }
-      harry.armR.rotation.x = t > 19.8 && t < 22.2 ? -1.2 + Math.sin(t * 6) * 0.3 : t > 24.4 ? -1.5 : 0; // pointing
-      marv.armL.rotation.x = t > 22.2 && t < 24.2 ? -0.9 + Math.sin(t * 5) * 0.4 : 0;
+      if (t > 24.2) for (const b of [sjaak, dirk]) { const a = Math.atan2(k.x - b.x, k.z - b.z); b.facing += (a - b.facing) * Math.min(1, dt * 6); b.body.rotation.y = b.facing; }
+      sjaak.armR.rotation.x = t > 19.8 && t < 22.2 ? -1.2 + Math.sin(t * 6) * 0.3 : t > 24.4 ? -1.5 : 0; // pointing
+      dirk.armL.rotation.x = t > 22.2 && t < 24.2 ? -0.9 + Math.sin(t * 5) * 0.4 : 0;
     }
     const speech = [];
     const head = (b, h = 2.15) => ({ x: b.x, y: b.y + h * b.scale, z: b.z });
-    if (cut && t > 19.8 && t < 22.2) speech.push({ ...head(harry), text: 'Op kerstavond halen we de kerstpot van het Stadstheater leeg!' });
-    if (cut && t > 22.2 && t < 24.2) speech.push({ ...head(marv), text: 'Al dat geld... helemaal voor ons!' });
-    if (cut && t > 24.4 && t < 27) speech.push({ ...head(harry), text: 'Hé... dat joch ken ik!' });
+    if (cut && t > 19.8 && t < 22.2) speech.push({ ...head(sjaak), text: 'Op kerstavond halen we de kerstpot van het Stadstheater leeg!' });
+    if (cut && t > 22.2 && t < 24.2) speech.push({ ...head(dirk), text: 'Al dat geld... helemaal voor ons!' });
+    if (cut && t > 24.4 && t < 27) speech.push({ ...head(sjaak), text: 'Hé... dat joch ken ik!' });
     if (cut && t > 25.6 && t < 27) speech.push({ x: k.x, y: k.y + 1.5, z: k.z, text: 'Oeps...' });
     const close = t >= CLOSE[0] && t < CLOSE[1];
     const react = close ? Math.max(0, Math.min(1, (t - CLOSE[0] - 0.4) / 0.5)) : 0;

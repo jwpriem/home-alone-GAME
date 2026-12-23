@@ -3,19 +3,19 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LEVEL, MAX_LEVEL } from './level.js?v=20261223110305';
-import * as account from './account.js?v=20261223110305';
-import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261223110305';
-import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261223110305';
-import { createNav } from './nav.js?v=20261223110305';
-import { createBurglars } from './burglars.js?v=20261223110305';
-import { createKevin } from './kevin.js?v=20261223110305';
-import { createSnowballs } from './snow.js?v=20261223110305';
-import { createStreet } from './street.js?v=20261223110305';
-import { createIntro } from './intro.js?v=20261223110305';
-import { createIntro4 } from './intro4.js?v=20261223110305';
-import { setupTouch } from './touch.js?v=20261223110305';
-import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261223110305';
+import { LEVEL, MAX_LEVEL } from './level.js?v=20261223110542';
+import * as account from './account.js?v=20261223110542';
+import { buildHouse, roomAt, WALL_H, S, FLOOR_Y, floorY, RAMPS } from './house.js?v=20261223110542';
+import { createTrapManager, TRAPS, ICONS, SPOTS } from './traps.js?v=20261223110542';
+import { createNav } from './nav.js?v=20261223110542';
+import { createBurglars } from './burglars.js?v=20261223110542';
+import { createKevin } from './kevin.js?v=20261223110542';
+import { createSnowballs } from './snow.js?v=20261223110542';
+import { createStreet } from './street.js?v=20261223110542';
+import { createIntro } from './intro.js?v=20261223110542';
+import { createIntro4 } from './intro4.js?v=20261223110542';
+import { setupTouch } from './touch.js?v=20261223110542';
+import { initAudio, sfx, setMusic, setTension, toggleMute, isMuted, pauseAudio, setOwnSong, loadOwnSong, clearOwnSong, cachedSharedSong, setSharedSong, sharedSongName } from './audio.js?v=20261223110542';
 
 // ---------- Renderer, scene, camera ----------
 const canvas = document.getElementById('scene');
@@ -38,7 +38,7 @@ const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
 const pcam = new THREE.PerspectiveCamera(70, 1, 0.05, 200);
 let cam = camera;
 const CAM_MODES = ['top', 'third', 'first'];
-const CAM_NAMES = { third: 'Camera achter Kevin', first: 'Door Kevins ogen', top: 'Bovenaanzicht' };
+const CAM_NAMES = LEVEL === 4 ? { third: 'Camera achter je', first: 'Door je eigen ogen', top: 'Bovenaanzicht' } : { third: 'Camera achter Kevin', first: 'Door Kevins ogen', top: 'Bovenaanzicht' };
 let camMode = 'top';
 let yaw = Math.PI, pitch = 0.34; // yaw: direction the camera looks, same convention as Kevin's facing
 
@@ -1130,10 +1130,10 @@ if (LEVEL === 2) {
   how[2].querySelector('span').textContent = 'Krijg ze allebei in de kuil. Vlucht via de zolderladder het dak op en zoef met de zipline naar de boomhut.';
 }
 if (LEVEL === 4) {
-  document.title = "Kevin's huis – Level 4";
+  document.title = 'Alleen in het grandhotel – Level 4';
   document.querySelector('#start .kicker').textContent = 'Level 4 · Een jaar later';
   document.querySelector('#start h1').textContent = 'Alleen in het grandhotel';
-  document.querySelector('#start .lead').textContent = 'Een jaar later raakt hij zijn familie kwijt in de grote stad. In Grand Hotel Poolster hoort hij Harry en Marv hun volgende plan smeden. Pak hun plan en ontsnap!';
+  document.querySelector('#start .lead').textContent = 'Een jaar later raakt hij zijn familie kwijt in de grote stad. In Grand Hotel Poolster hoort hij twee boeven, Sjaak en Dirk, hun plan smeden. Pak hun plan en ontsnap!';
   const how = document.querySelectorAll('#start .how li');
   how[0].querySelector('span').textContent = '2,5 minuut voor je vallen. Nieuw: de bagagekar en zeepsop.';
   how[1].querySelector('b').textContent = 'Het plan';

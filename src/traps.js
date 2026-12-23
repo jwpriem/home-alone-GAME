@@ -1,7 +1,7 @@
 // Traps from the film: what they are, how they look, and where they may go.
 import * as THREE from 'three';
-import { LEVEL } from './level.js?v=20261223110305';
-import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261223110305';
+import { LEVEL } from './level.js?v=20261223110542';
+import { roomAt, S, FLOOR_Y, STAIRS, onStairs, floorY, wayTo } from './house.js?v=20261223110542';
 // what to tell the player: a key on a keyboard, a button on a tablet
 const PRESS = () => (document.body.classList.contains('touch') ? 'Tik op Zet val' : 'Druk op E');
 
@@ -395,7 +395,7 @@ export function createTrapManager(scene, colliders) {
       if (g.ok) return { text: `Hier mag het ook, maar het best leg je hem op een blauwe plek vlak voor de kuil. ${PRESS()} om hem hier te leggen.`, ok: true };
       if (near) return { text: 'Volg de gele pijl naar een blauwe plek vlak voor de sneeuwkuil.', ok: false };
     }
-    if (g.ok) return { text: `De ring voor Kevin is groen: ${PRESS()[0].toLowerCase() + PRESS().slice(1)} om de val hier neer te leggen.`, ok: true };
+    if (g.ok) return { text: `De ring voor ${LEVEL === 4 ? 'je voeten' : 'Kevin'} is groen: ${PRESS()[0].toLowerCase() + PRESS().slice(1)} om de val hier neer te leggen.`, ok: true };
     return { text: `De ring is rood: ${g.why.toLowerCase()} Loop naar een open stuk vloer.`, ok: false };
   }
 

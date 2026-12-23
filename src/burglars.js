@@ -2,8 +2,8 @@
 // when they see or hear him, and fall for his traps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { LEVEL } from './level.js?v=20261223110305';
-import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261223110305';
+import { LEVEL } from './level.js?v=20261223110542';
+import { S, levelAt, onMainStairs, floorY } from './house.js?v=20261223110542';
 
 const VIEW_RANGE = 8;
 const VIEW_HALF = 0.75; // radians either side
@@ -71,7 +71,14 @@ function buildModel(o) {
   });
   // stubble
   part(new THREE.SphereGeometry(0.205, 16, 10, 0, Math.PI * 2, Math.PI * 0.6, Math.PI * 0.3), m(0x6b5040, 0.95), 0, 0.005, 0.02, head);
-  if (o.hat) {
+  if (o.cap) { // a flat tweed cap with a brim, and a big moustache
+    part(new THREE.CylinderGeometry(0.23, 0.24, 0.1, 18), m(o.cap, 0.95), 0, 0.15, -0.01, head).scale.set(1, 1, 1.08);
+    part(new THREE.BoxGeometry(0.3, 0.03, 0.16), m(o.cap, 0.95), 0, 0.11, 0.22, head);
+    part(new THREE.CapsuleGeometry(0.03, 0.14, 2, 8), m(0x3a2416, 0.9), 0, -0.06, 0.2, head).rotation.z = Math.PI / 2;
+  } else if (o.bald) { // bald, with little round sunglasses
+    [-1, 1].forEach(s => part(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 14), m(0x111111, 0.2), s * 0.08, 0.05, 0.215, head).rotation.x = Math.PI / 2);
+    part(new THREE.BoxGeometry(0.08, 0.015, 0.015), m(0x111111, 0.2), 0, 0.06, 0.22, head);
+  } else if (o.hat) {
     part(new THREE.CylinderGeometry(0.2, 0.23, 0.2, 18), m(o.hat, 0.95), 0, 0.15, -0.01, head);
     part(new THREE.TorusGeometry(0.22, 0.03, 6, 18), m(o.hat, 0.95), 0, 0.06, -0.01, head).rotation.x = Math.PI / 2;
     part(new THREE.SphereGeometry(0.07, 10, 8), m(o.hat, 0.95), 0, 0.29, -0.01, head);
@@ -94,6 +101,7 @@ function buildModel(o) {
   const body = new THREE.Group(); // wrapper so we can tip him over
   body.add(g);
   body.scale.setScalar(o.scale);
+  if (o.shape) body.scale.set(o.scale * o.shape[0], o.scale * o.shape[1], o.scale * o.shape[0]); // tall and thin, or short and wide
   return { body, g, legL, legR, armL, armR, head, flame };
 }
 
@@ -114,8 +122,9 @@ export function createBurglars(scene, nav, doors) {
   }
   if (LEVEL === 4) {
     // level 4: back to the hotel, in through the revolving door, looking for the kid
-    Object.assign(defs[0], { door: null, out: { x: 8.6 * S, z: 20 * S }, in: { x: 9.3 * S, z: 12.0 * S }, delay: 3, enterLine: 'Waar zit dat joch?' });
-    Object.assign(defs[1], { door: null, out: { x: 10.0 * S, z: 21 * S }, in: { x: 9.6 * S, z: 12.2 * S }, delay: 9, enterLine: 'Hij is hier ergens, Harry!' });
+    // two other crooks in this level: lanky Sjaak with a cap and Dirk, short, wide and bald
+    Object.assign(defs[0], { name: 'Sjaak', coat: 0x4a3a5e, pants: 0x2b2b33, scarf: 0xe0a83a, hat: null, cap: 0x8a6a40, shape: [0.82, 1.12], crowbar: false, door: null, out: { x: 8.6 * S, z: 20 * S }, in: { x: 9.3 * S, z: 12.0 * S }, delay: 3, enterLine: 'Waar zit dat joch?', lines: ['Daar zit ie!', 'Hebbes, knul!'] });
+    Object.assign(defs[1], { name: 'Dirk', coat: 0xd2691e, pants: 0x3a3a46, scarf: 0x2a4a6a, bald: true, shape: [1.22, 0.86], scale: 1.05, crowbar: true, door: null, out: { x: 10.0 * S, z: 21 * S }, in: { x: 9.6 * S, z: 12.2 * S }, delay: 9, enterLine: 'Hij is hier ergens, Sjaak!', lines: ['Daar! Pak hem!', 'Blijf staan, jij!'] });
   }
   const list = defs.map(d => {
     const model = buildModel(d);
@@ -227,7 +236,7 @@ export function createBurglars(scene, nav, doors) {
     b.state = 'pit';
     b.path = [];
     b.slide = null;
-    b.x = ctx.pit.x + (b.name === 'Harry' ? -0.35 : 0.35); b.z = ctx.pit.z;
+    b.x = ctx.pit.x + (b === list[0] ? -0.35 : 0.35); b.z = ctx.pit.z;
     say(b, 'AAAAH!', 1.6);
     ctx.onPit?.(b);
   }
@@ -326,7 +335,7 @@ export function createBurglars(scene, nav, doors) {
           const up = b.focus && b.focus.floor === 1 && b.floor === 0;
           // level 3: after the garage door he tries the front door, and sometimes they swap
           if (LEVEL === 3 && (b.stunKind === 'garage' || Math.random() < 0.3)) b.goal = b.goal === 'garage' ? 'front' : 'garage';
-          say(b, up ? 'Hij zit boven! Erachteraan!' : b.name === 'Harry' ? 'Nu ben je echt de klos!' : 'Grrr...', 1.8);
+          say(b, up ? 'Hij zit boven! Erachteraan!' : b === list[0] ? 'Nu ben je echt de klos!' : 'Grrr...', 1.8);
         }
       } else {
         if (b.focus && (b.focus.t -= dt) <= 0) b.focus = null;

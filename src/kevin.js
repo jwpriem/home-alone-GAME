@@ -1,7 +1,7 @@
 // Kevin: a small boy in a red sweater, built from simple shapes.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { S, stepTo } from './house.js?v=20261223110305';
+import { S, stepTo } from './house.js?v=20261223110542';
 
 // Small canvas texture with a knitted rib pattern and a bump map, so the
 // sweater and jeans read as fabric instead of plastic.
@@ -26,12 +26,15 @@ const WALK = 3.2;
 const RUN = 5.2;
 const TURN = 3.2; // radians per second
 
+import { LEVEL } from './level.js?v=20261223110542';
+
 export function createKevin(scene) {
   const g = new THREE.Group();
   // matte, clay-like finish
   const m = (c, rough = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness: rough });
-  const skin = m(0xf1c7a3, 0.7), jeans = knit(0x34507e, 0x2a4068, 6), shoe = m(0x3a2418, 0.6), hair = m(0xd9a640, 0.75);
-  const sweater = knit(0xc0262d, 0x9c1b22, 10), collar = m(0xf4ecdc, 0.9), sole = m(0xe8e0d2, 0.7);
+  const skin = m(0xf1c7a3, 0.7), jeans = knit(0x34507e, 0x2a4068, 6), shoe = m(0x3a2418, 0.6), hair = m(LEVEL === 4 ? 0x6b3f1f : 0xd9a640, 0.75);
+  // level 4 (a year later): a teal winter jumper with a mustard collar, and darker hair
+  const sweater = LEVEL === 4 ? knit(0x23727a, 0x195a61, 10) : knit(0xc0262d, 0x9c1b22, 10), collar = m(LEVEL === 4 ? 0xe0a83a : 0xf4ecdc, 0.9), sole = m(0xe8e0d2, 0.7);
   const part = (geo, mat, x, y, z, parent = g) => {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);

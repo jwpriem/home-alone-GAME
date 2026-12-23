@@ -2,8 +2,8 @@
 // station the boy stops at a toy shop window... and the train leaves without him. That night,
 // in the lobby of Grand Hotel Poolster, he overhears Sjaak and Dirk planning their next job.
 import * as THREE from 'three';
-import { S } from './house.js?v=20261223130552';
-import { person } from './intro.js?v=20261223130552';
+import { S } from './house.js?v=20261223132021';
+import { person } from './intro.js?v=20261223132021';
 
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
 const glowMat = (c, k = 3) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });

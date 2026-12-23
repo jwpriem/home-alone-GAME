@@ -1,6 +1,6 @@
 // The admin page: every account with its level and games played, and a button to make
 // someone admin (or not). The database checks that you are an admin for both.
-import * as account from './account.js?v=20261223130552';
+import * as account from './account.js?v=20261223132021';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,7 +42,11 @@ $('q').addEventListener('input', render);
   try {
     users = await account.adminUsers();
   } catch (e) {
-    $('out').innerHTML = '<p class="center">Deze pagina is alleen voor admins.</p>';
+    // only a real "not an admin" from the database means that; anything else is shown as it is
+    const notAdmin = /not an admin/i.test(e.message);
+    $('out').innerHTML = notAdmin ? '<p class="center">Deze pagina is alleen voor admins.</p>'
+      : `<p class="center">De lijst kon niet geladen worden (${esc(e.message)}). <a href="" style="color:var(--amber)">Probeer opnieuw</a></p>`;
+    console.warn('admin_users', e);
     return;
   }
   $('q').hidden = false;
